@@ -23,8 +23,8 @@ function transport({ secure = true, granted = true, register, desktop = false, l
     navigator: { locks, serviceWorker: { register: register ?? (async (url, options) => { calls.push(['register', url, options]); return registration }) } },
     Notification, setTimeout, clearTimeout,
   })
-  vm.runInContext(`const EVENTS_URL = '/plugin/notify-desk/events';\n${helpers}\n${permission}\nglobalThis.send = showSystemNotification; globalThis.subscribe = subscribeNotifications; globalThis.deliver = deliverOutcome;`, context)
-  return { send: context.send, subscribe: context.subscribe, deliver: context.deliver, calls, registration }
+  vm.runInContext(`const EVENTS_URL = '/plugin/notify-desk/events';\n${helpers}\n${permission}\nglobalThis.send = showSystemNotification; globalThis.subscribe = subscribeNotifications; globalThis.deliver = deliverOutcome; globalThis.copy = notificationCopy;`, context)
+  return { copy: context.copy, send: context.send, subscribe: context.subscribe, deliver: context.deliver, calls, registration }
 }
 
 test('mobile delivery uses namespace worker and never the unsupported constructor', async () => {
@@ -90,4 +90,24 @@ test('activation waits for the installed worker rather than root navigator.ready
   listener()
   assert.equal(await pending, true)
   assert.equal(shown, 1)
+})
+
+test('notification body displays reply or pending question, with localized fallback', () => {
+  const { copy } = transport()
+  const t = (key, values = {}) => {
+    const dict = {
+      'notify.title.completed': 'DSH 任务完成',
+      'notify.body.completed': `${values.title} 已完成。`,
+      'notify.title.input-required': 'DSH 需要你的输入',
+      'sessionFallback': '一个会话',
+    }
+    return dict[key] ?? key
+  }
+  const result = copy({ kind: 'completed', sessionTitle: '插件开发', preview: '已完成构建，17 项检查全部通过。' }, t)
+  assert.equal(result.title, 'DSH 任务完成 · 插件开发')
+  assert.equal(result.body, '已完成构建，17 项检查全部通过。')
+  const input = copy({ kind: 'input-required', preview: '部署到哪个环境？\n测试 / 生产' }, t)
+  assert.equal(input.title, 'DSH 需要你的输入')
+  assert.match(input.body, /部署到哪个环境/)
+  assert.equal(copy({ kind: 'completed', preview: '' }, t).body, '一个会话 已完成。')
 })

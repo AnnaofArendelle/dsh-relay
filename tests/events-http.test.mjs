@@ -9,8 +9,12 @@ test('a live SSE response stays open after GET completes and receives a finished
   const handlers = new Map()
   const routes = new Map()
   const cleanups = []
-  const session = { id: 'session-http-integration', header: {} }
-  const agent = { id: session.id, inbox: { nextTurn: [], nextStep: [] } }
+  const events = [
+    { type: 'turn/start', data: { turn: 1 } },
+    { type: 'assistant/message', data: { turn: 1, message: { content: [{ type: 'text', text: 'Build passed. All 17 checks succeeded.' }] } } },
+  ]
+  const session = { id: 'session-http-integration', header: {}, seq: events.length, eventAt: seq => events[seq] }
+  const agent = { id: session.id, session, inbox: { nextTurn: [], nextStep: [] } }
   const effect = fn => { const disposer = fn(); if (typeof disposer === 'function') cleanups.push(disposer) }
   const ctx = {
     on(name, fn) { handlers.set(name, fn) },
@@ -37,6 +41,25 @@ test('a live SSE response stays open after GET completes and receives a finished
     const frame = new TextDecoder().decode(next.value)
     assert.match(frame, /"kind":"completed"/)
     assert.match(frame, /"sessionId":"session-http-integration"/)
+    assert.match(frame, /"preview":"Build passed. All 17 checks succeeded."/)
+
+    // The input reminder must arrive while the question is still waiting, and
+    // the original waterfall answer must be passed through untouched.
+    let answer
+    const waiting = new Promise(resolve => { answer = resolve })
+    const pending = handlers.get('user-questions/request')({
+      agent,
+      questions: [{ header: 'Deploy', question: 'Which target?', detail: 'private', options: [{ label: 'Staging' }, { label: 'Production' }] }],
+    }, () => waiting)
+    const questionFrame = await reader.read()
+    assert.equal(questionFrame.done, false)
+    const reminder = new TextDecoder().decode(questionFrame.value)
+    assert.match(reminder, /"kind":"input-required"/)
+    assert.match(reminder, /Which target/)
+    assert.equal(reminder.includes('private'), false)
+    const chosen = { answers: [{ id: 'target', selected: ['Staging'] }] }
+    answer(chosen)
+    assert.equal(await pending, chosen)
     await reader.cancel()
   } finally {
     controller.abort()

@@ -16,6 +16,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { notificationText, resultPreview, questionPreview } from './notification-content.js'
 
 /** Patch-level defaults; every value can be changed in cordis.patch.yml. */
 const DEFAULTS = Object.freeze({
@@ -53,6 +54,7 @@ export function apply(ctx, config) {
   const prefs = new Map()
   /** One continuation episode per Session id. */
   const retries = new Map()
+  const pendingErrors = new Map()
   /** Open SSE clients; each entry owns its response and keepalive. */
   const subscribers = new Set()
   /** Monotonic SSE event id shared by all subscribers. */
@@ -82,14 +84,15 @@ export function apply(ctx, config) {
    * Publish one final outcome to every open page.
    * Nothing is published for intermediate automatic retries.
    */
-  function publish(kind, session, detail) {
+  function publish(kind, session, detail, preview = '') {
     if (!prefOf(session.id).notify) return
     const payload = {
       id: ++eventSeq,
       kind,
       sessionId: session.id,
-      sessionTitle: titleOf(session),
-      detail: truncate(detail, DETAIL_LIMIT),
+      sessionTitle: notificationText(titleOf(session), 120),
+      detail: truncate(notificationText(detail), DETAIL_LIMIT),
+      preview: notificationText(preview),
       at: Date.now(),
     }
     const frame = `id: ${payload.id}\ndata: ${JSON.stringify(payload)}\n\n`
@@ -120,7 +123,7 @@ export function apply(ctx, config) {
    * @param session - the committed Session.
    * @param reason - the durable turn-ending reason.
    */
-  function onTurnEnd(session, reason) {
+  function onTurnEnd(session, reason, turn) {
     const sessionId = session.id
     const state = retries.get(sessionId)
     clearTimer(state)
@@ -130,17 +133,14 @@ export function apply(ctx, config) {
       return
     }
     const agent = ctx.agents.get(sessionId)
-    if (agent === undefined) {
-      retries.delete(sessionId)
-      return
-    }
+    // Durable failure/completion notifications do not require a still-live Agent.
     // Queued next-turn input makes the loop open another turn immediately; the
     // real outcome belongs to that later turn, so nothing is final yet.
-    const continuesQueued = (agent.inbox?.nextTurn?.length ?? 0) > 0
+    const continuesQueued = (agent?.inbox?.nextTurn?.length ?? 0) > 0
     switch (reason.kind) {
       case 'completed':
         retries.delete(sessionId)
-        if (!continuesQueued) publish('completed', session, '')
+        if (!continuesQueued) publish('completed', session, '', resultPreview(session, turn))
         return
       case 'blocked':
         retries.delete(sessionId)
@@ -195,7 +195,7 @@ export function apply(ctx, config) {
     const pref = prefOf(sessionId)
     if (!pref.autoContinue) {
       retries.delete(sessionId)
-      publish('failed', session, detail)
+      publish('failed', session, detail, detail)
       return
     }
     let state = retries.get(sessionId)
@@ -248,6 +248,7 @@ export function apply(ctx, config) {
     const agent = ctx.agents.get(sessionId)
     if (agent === undefined) {
       retries.delete(sessionId)
+      publish('retry-stopped', session, 'The agent is no longer available for automatic continuation.')
       return
     }
     if (hasPendingInput(agent)) {
@@ -301,8 +302,43 @@ export function apply(ctx, config) {
       return
     }
     if (event.type !== 'turn/end') return
-    onTurnEnd(session, event.data?.reason)
+    const pending = pendingErrors.get(session.id)
+    if (pending) clearTimeout(pending)
+    pendingErrors.delete(session.id)
+    onTurnEnd(session, event.data?.reason, event.data?.turn)
   })
+
+  // Some runtime failures have no durable turn/end (e.g. checkpoint or
+  // preparation failure). Defer one tick so a normal error ending can handle it
+  // first, and emit only one failure rather than both runtime and durable alerts.
+  ctx.on('agent/error', ({ agent, error }) => {
+    if (!agent?.session || isSubagent(agent.session)) return
+    const previous = pendingErrors.get(agent.id)
+    if (previous) clearTimeout(previous)
+    const timer = setTimeout(() => {
+      if (pendingErrors.get(agent.id) !== timer) return
+      pendingErrors.delete(agent.id)
+      const detail = failureText(error, messageOf(error))
+      if (ctx.agents.get(agent.id) === agent) fail(agent.session, detail)
+      else publish('failed', agent.session, detail, detail)
+    }, 0)
+    timer.unref?.()
+    pendingErrors.set(agent.id, timer)
+  })
+
+  // Observe before the UI answerer claims the waterfall, without answering or
+  // changing authorization. No answers/custom text or question details are sent.
+  ctx.on('user-questions/request', (request, next) => {
+    try {
+      const agent = request.agent
+      if (agent?.session && !request.signal?.aborted && !isSubagent(agent.session)) {
+        publish('input-required', agent.session, '', questionPreview(request.questions))
+      }
+    } catch {
+      // Notification delivery must never block the actual question or its answer.
+    }
+    return next()
+  }, { prepend: true })
 
   ctx.on('agent/inbox/inserted', ({ agent }) => {
     const state = retries.get(agent.id)
@@ -320,6 +356,8 @@ export function apply(ctx, config) {
   ctx.effect(() => () => {
     for (const state of retries.values()) clearTimer(state)
     retries.clear()
+    for (const timer of pendingErrors.values()) clearTimeout(timer)
+    pendingErrors.clear()
     for (const subscriber of [...subscribers]) subscriber.close()
     subscribers.clear()
   }, 'notify-desk: timers and notification streams')

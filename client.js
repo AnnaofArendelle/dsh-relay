@@ -45,7 +45,7 @@ window.__ModuleLoader__.load({
       'system.failure': 'Could not complete the action: {message}',
 
       'notify.label': 'Notify when done',
-      'notify.description': 'Send a browser notification when this Session finishes, fails, is stopped, or waits for your input. Each Session has its own switch and starts on; notifications need this page open and browser permission.',
+      'notify.description': 'Send a browser notification when this Session finishes, fails, is stopped, or waits for your input. Shows the final reply or the question waiting for your answer. Previews may appear on the lock screen. Each Session has its own switch and starts on; keep this page open and allow browser notifications.',
       'retry.label': 'Auto-retry on error',
       'retry.description': 'When a turn ends in an error or interruption, add one follow-up turn so the task continues instead of idling. It stops on completion, a blocked turn, a manual stop, {retries} retries, or {minutes} minutes.',
       'state.on': 'On',
@@ -55,6 +55,8 @@ window.__ModuleLoader__.load({
       'sessionFallback': 'A Session',
       'error.blocked': 'Browser notifications are blocked. Allow notifications for this site in the browser settings.',
       'error.save': 'Could not save the setting: {message}',
+      'notify.title.input-required': 'DSH needs your input',
+      'notify.body.input-required': '{title} has a question for you. Open DSH to respond.',
       'notify.title.completed': 'DSH task finished',
       'notify.title.failed': 'DSH task failed',
       'notify.title.stopped': 'DSH task stopped',
@@ -84,7 +86,7 @@ window.__ModuleLoader__.load({
       'system.failure': '操作未完成：{message}',
 
       'notify.label': '完成后通知',
-      'notify.description': '本会话完成、失败、被停止或等待输入时发送浏览器通知。每个会话各自开关，默认开启；通知需要保持页面打开并允许浏览器通知权限。',
+      'notify.description': '本会话完成、失败、被停止或等待输入时发送浏览器通知。通知显示最终回复或待回答的问题，内容可能显示在锁屏上。每个会话各自开关，默认开启；需要保持页面打开并允许浏览器通知权限。',
       'retry.label': '报错自动重试',
       'retry.description': '回合因报错或中断结束时自动追加一轮继续任务，而不是待机等待输入。任务完成、等待输入、手动停止、达到 {retries} 次重试或 {minutes} 分钟后停止。',
       'state.on': '开启',
@@ -94,6 +96,8 @@ window.__ModuleLoader__.load({
       'sessionFallback': '一个会话',
       'error.blocked': '浏览器通知已被阻止，请在浏览器的站点设置中允许通知。',
       'error.save': '无法保存设置：{message}',
+      'notify.title.input-required': 'DSH 需要你的输入',
+      'notify.body.input-required': '{title} 有问题等待你回答，点击返回 DSH。',
       'notify.title.completed': 'DSH 任务完成',
       'notify.title.failed': 'DSH 任务失败',
       'notify.title.stopped': 'DSH 任务已停止',
@@ -416,6 +420,21 @@ window.__ModuleLoader__.load({
         return navigator.locks.request('notify-desk.display-once', display)
       }
       return display()
+    }
+
+    function notificationCopy(payload, translate) {
+      const kinds = ['completed', 'failed', 'stopped', 'blocked', 'retry-stopped', 'input-required']
+      const kind = kinds.includes(payload.kind) ? payload.kind : 'completed'
+      const sessionTitle = typeof payload.sessionTitle === 'string' && payload.sessionTitle.trim()
+        ? payload.sessionTitle.trim() : ''
+      const status = translate(`notify.title.${kind}`)
+      const title = sessionTitle ? `${status} · ${sessionTitle}` : status
+      const preview = typeof payload.preview === 'string' ? payload.preview.trim() : ''
+      const body = preview || translate(`notify.body.${kind}`, {
+        title: sessionTitle || translate('sessionFallback'),
+        detail: typeof payload.detail === 'string' ? payload.detail : '',
+      })
+      return { title, body }
     }
 
     function snapshot(sessionId) {
@@ -779,14 +798,7 @@ window.__ModuleLoader__.load({
 
         const present = async (payload) => {
           if (disposed) return
-          const translate = tRef.current
-          const kind = typeof payload.kind === 'string' ? payload.kind : 'completed'
-          const detail = typeof payload.detail === 'string' ? payload.detail : ''
-          const sessionTitle = typeof payload.sessionTitle === 'string' && payload.sessionTitle !== ''
-            ? payload.sessionTitle
-            : translate('sessionFallback')
-          const title = translate(`notify.title.${kind}`)
-          const body = translate(`notify.body.${kind}`, { title: sessionTitle, detail })
+          const { title, body } = notificationCopy(payload, tRef.current)
           const open = () => {
             if (typeof openSession === 'function' && typeof payload.sessionId === 'string') {
               try {
