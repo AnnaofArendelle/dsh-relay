@@ -1,0 +1,9 @@
+- insert:
+    - id: notify-desk
+      name: '@local/notify-desk'
+      config:
+        notifyByDefault: true
+        autoContinueByDefault: false
+        maxAutoRetries: 5
+        autoRetryTimeoutMinutes: 20
+        autoRetryDelayMs: 1500
