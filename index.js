@@ -15,6 +15,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 
 /** Patch-level defaults; every value can be changed in cordis.patch.yml. */
 const DEFAULTS = Object.freeze({
@@ -29,6 +30,8 @@ const DEFAULTS = Object.freeze({
 const STATE_PATH = '/plugin/notify-desk/state'
 /** Authenticated SSE route carrying final outcomes to open pages. */
 const EVENTS_PATH = '/plugin/notify-desk/events'
+/** Anonymous worker script; its default maximum scope stays inside this plugin. */
+const WORKER_PATH = '/plugin/notify-desk/sw.js'
 /** Hard bound for the small toggle request body. */
 const BODY_LIMIT = 4096
 /** Bound for detail text carried into a notification. */
@@ -427,6 +430,29 @@ export function apply(ctx, config) {
   }
 
   ctx.inject(['webServer'], (webCtx) => {
+    const workerScript = readFileSync(new URL('./sw.js', import.meta.url))
+    webCtx.effect(
+      () => webCtx.webServer.register({
+        kind: 'exact',
+        path: WORKER_PATH,
+        auth: 'anonymous',
+        handler(req, res) {
+          res.setHeader('cache-control', 'no-store')
+          res.setHeader('x-content-type-options', 'nosniff')
+          if (req.method !== 'GET' && req.method !== 'HEAD') {
+            res.statusCode = 405
+            res.setHeader('allow', 'GET, HEAD')
+            res.end()
+            return
+          }
+          res.statusCode = 200
+          res.setHeader('content-type', 'text/javascript; charset=utf-8')
+          res.setHeader('content-length', workerScript.length)
+          res.end(req.method === 'HEAD' ? undefined : workerScript)
+        },
+      }),
+      'notify-desk: notification worker script',
+    )
     webCtx.effect(
       () => webCtx.webServer.register({ kind: 'exact', path: STATE_PATH, auth: 'required', handler: stateHandler }),
       'notify-desk: session state route',

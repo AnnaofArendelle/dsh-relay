@@ -29,13 +29,28 @@ window.__ModuleLoader__.load({
     const DEFAULTS = { notify: true, autoContinue: false, limits: null }
 
     const en = {
+      'system.insecure': 'A trusted HTTPS connection is required. Resolve certificate warnings before installing or enabling system notifications.',
+      'system.limit': 'Keep a DSH page or app open and connected for task notifications. Android may suspend background apps; closing the app stops delivery. Installation does not enable Web Push.',
+      'system.stream.connecting': 'Automatic notifications: connecting…',
+      'system.stream.connected': 'Automatic notifications: connected',
+      'system.stream.reconnecting': 'Automatic notifications: connection lost, reconnecting…',
+      'system.allow': 'Allow system notifications',
+      'system.allowed': 'System notifications allowed',
+      'system.denied': 'Notifications blocked — change site settings',
+      'system.unsupported': 'This browser does not support system notifications.',
+      'system.test': 'Send test notification',
+      'system.testTitle': 'DSH notifications are ready',
+      'system.testBody': 'This is a test notification from DeepSeek Harness.',
+      'system.testSent': 'Test notification sent. Check your system notification center.',
+      'system.failure': 'Could not complete the action: {message}',
+
       'notify.label': 'Notify when done',
       'notify.description': 'Send a browser notification when this Session finishes, fails, is stopped, or waits for your input. Each Session has its own switch and starts on; notifications need this page open and browser permission.',
       'retry.label': 'Auto-retry on error',
       'retry.description': 'When a turn ends in an error or interruption, add one follow-up turn so the task continues instead of idling. It stops on completion, a blocked turn, a manual stop, {retries} retries, or {minutes} minutes.',
       'state.on': 'On',
       'state.off': 'Off',
-      'permission.pending': 'The first click in this page asks for browser notification permission.',
+      'permission.pending': 'Click Allow system notifications to grant this browser permission.',
       'permission.blocked': 'Browser notifications are blocked for this site. An in-page notice still appears; allow notifications in the site settings to use system notifications.',
       'sessionFallback': 'A Session',
       'error.blocked': 'Browser notifications are blocked. Allow notifications for this site in the browser settings.',
@@ -53,13 +68,28 @@ window.__ModuleLoader__.load({
     }
 
     const zh = {
+      'system.insecure': '需要受信任的 HTTPS 连接。请先解决证书警告，再安装应用或启用系统通知。',
+      'system.limit': '任务通知需要保持 DSH 页面或应用打开并连接。Android 可能暂停后台应用；关闭应用后停止投递。安装应用不会自动启用 Web Push。',
+      'system.stream.connecting': '自动通知：正在连接…',
+      'system.stream.connected': '自动通知：已连接',
+      'system.stream.reconnecting': '自动通知：连接断开，正在重连…',
+      'system.allow': '允许系统通知',
+      'system.allowed': '系统通知已授权',
+      'system.denied': '通知被阻止，请修改站点设置',
+      'system.unsupported': '此浏览器不支持系统通知。',
+      'system.test': '发送测试通知',
+      'system.testTitle': 'DSH 通知已就绪',
+      'system.testBody': '这是一条来自 DeepSeek Harness 的测试通知。',
+      'system.testSent': '测试通知已发送，请查看系统通知栏或通知中心。',
+      'system.failure': '操作未完成：{message}',
+
       'notify.label': '完成后通知',
       'notify.description': '本会话完成、失败、被停止或等待输入时发送浏览器通知。每个会话各自开关，默认开启；通知需要保持页面打开并允许浏览器通知权限。',
       'retry.label': '报错自动重试',
       'retry.description': '回合因报错或中断结束时自动追加一轮继续任务，而不是待机等待输入。任务完成、等待输入、手动停止、达到 {retries} 次重试或 {minutes} 分钟后停止。',
       'state.on': '开启',
       'state.off': '关闭',
-      'permission.pending': '首次点击页面时会请求浏览器通知权限。',
+      'permission.pending': '点击“允许系统通知”，由你手动授权当前浏览器。',
       'permission.blocked': '浏览器已阻止本站点通知。页面内仍会显示提示条；如需系统通知，请在站点设置中允许通知。',
       'sessionFallback': '一个会话',
       'error.blocked': '浏览器通知已被阻止，请在浏览器的站点设置中允许通知。',
@@ -221,6 +251,31 @@ window.__ModuleLoader__.load({
   line-height: 18px;
   overflow-wrap: anywhere;
 }
+.dsh-nd-notificationActions {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+.dsh-nd-action {
+  display: block;
+  width: calc(100% - 16px);
+  margin: 4px 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  color: var(--dsw-alias-label-primary);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: start;
+  cursor: pointer;
+}
+.dsh-nd-action:hover:not(:disabled), .dsh-nd-action:focus-visible {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.dsh-nd-action:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); }
+.dsh-nd-action:disabled { opacity: .5; cursor: default; }
 .dsh-nd-toast {
   position: fixed;
   top: 16px;
@@ -248,6 +303,120 @@ window.__ModuleLoader__.load({
   overflow-wrap: anywhere;
 }
 `
+
+    const WORKER_URL = '/plugin/notify-desk/sw.js'
+    const WORKER_SCOPE = '/plugin/notify-desk/'
+    let workerPromise
+    function getNotificationWorker() {
+      if (!window.isSecureContext || !('serviceWorker' in navigator)) {
+        return Promise.reject(new Error('Service Worker is unavailable on this connection'))
+      }
+      if (workerPromise) return workerPromise
+      workerPromise = (async () => {
+        // Namespace-scoped registration never replaces a DSH root worker.
+        const registration = await navigator.serviceWorker.register(WORKER_URL, {
+          scope: WORKER_SCOPE, updateViaCache: 'none',
+        })
+        if (registration.active) return registration
+        await new Promise((resolve, reject) => {
+          const worker = registration.installing || registration.waiting
+          if (!worker) { reject(new Error('No notification worker was installed')); return }
+          const finish = (error) => {
+            clearTimeout(timer)
+            worker.removeEventListener('statechange', changed)
+            error ? reject(error) : resolve()
+          }
+          const changed = () => {
+            if (worker.state === 'activated') finish()
+            else if (worker.state === 'redundant') finish(new Error('Notification worker installation failed'))
+          }
+          const timer = setTimeout(() => finish(new Error('Notification worker activation timed out')), 10000)
+          worker.addEventListener('statechange', changed)
+          changed()
+        })
+        return registration
+      })().catch((error) => { workerPromise = undefined; throw error })
+      return workerPromise
+    }
+
+    async function showSystemNotification(title, body, sessionId, open, alive = () => true, eventKey) {
+      if (!alive()) return true
+      if (notificationPermission() !== 'granted') return false
+      const options = {
+        body,
+        tag: eventKey ? `notify-desk:${sessionId || ''}` : 'notify-desk:test',
+        renotify: true,
+        icon: '/icon-192.png',
+        data: { sessionId, eventKey },
+      }
+      try {
+        const registration = await getNotificationWorker()
+        if (!alive()) return true
+        if (eventKey && registration.getNotifications) {
+          const existing = await registration.getNotifications({ tag: options.tag })
+          if (!alive() || existing.some(note => note.data?.eventKey === eventKey)) return true
+        }
+        await registration.showNotification(title, options)
+        return true
+      } catch (workerError) {
+        if (!alive()) return true
+        // Desktop fallback; Android's constructor throws and returns to in-page feedback.
+        try {
+          const note = new Notification(title, options)
+          note.onclick = () => { open?.(); note.close() }
+          return true
+        } catch {
+          throw workerError
+        }
+      }
+    }
+
+    let streamState = 'connecting'
+    const streamListeners = new Set()
+    function updateStreamState(state) {
+      streamState = state
+      for (const listener of streamListeners) listener(state)
+    }
+    function useStreamState() {
+      const [state, setState] = React.useState(streamState)
+      React.useEffect(() => {
+        streamListeners.add(setState)
+        setState(streamState)
+        return () => streamListeners.delete(setState)
+      }, [])
+      return state
+    }
+
+    // Each page receives outcomes independently. Never hold a Web Lock for the
+    // lifetime of a stream: a dormant tab or old hot-reload instance can starve it.
+    function subscribeNotifications(onPayload, onState) {
+      const source = new EventSource(EVENTS_URL)
+      onState('connecting')
+      source.onopen = () => onState('connected')
+      source.onerror = () => onState('reconnecting')
+      source.onmessage = (event) => {
+        let payload
+        try { payload = JSON.parse(event.data) } catch { return }
+        if (payload && typeof payload === 'object') onPayload(payload)
+      }
+      return () => {
+        source.onopen = null
+        source.onerror = null
+        source.onmessage = null
+        source.close()
+      }
+    }
+
+    async function deliverOutcome(title, body, payload, open, alive) {
+      const eventKey = `${payload.at}:${payload.id}:${payload.sessionId}`
+      const display = async () => showSystemNotification(title, body, payload.sessionId, open, alive, eventKey)
+      // A short critical section prevents two pages from showing the same event.
+      // This key deliberately differs from legacy lifetime locks.
+      if (navigator.locks?.request) {
+        return navigator.locks.request('notify-desk.display-once', display)
+      }
+      return display()
+    }
 
     function snapshot(sessionId) {
       return cache.get(sessionId) ?? DEFAULTS
@@ -332,31 +501,6 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function requestPermission() {
-      if (typeof Notification === 'undefined') return
-      if (notificationPermission() !== 'default') return
-      try {
-        const pending = Notification.requestPermission()
-        if (pending !== undefined && typeof pending.catch === 'function') pending.catch(() => {})
-      } catch {
-        // A browser may refuse outside a user gesture; the next gesture retries.
-      }
-    }
-
-    /** Ask on the first gesture only while notifications are believed to be wanted. */
-    function requestPermissionIfWanted() {
-      if (cache.size === 0) {
-        requestPermission()
-        return
-      }
-      for (const value of cache.values()) {
-        if (value.notify) {
-          requestPermission()
-          return
-        }
-      }
-    }
-
     function usePermission() {
       const [value, setValue] = React.useState(notificationPermission)
       React.useEffect(() => {
@@ -365,11 +509,13 @@ window.__ModuleLoader__.load({
           if (alive) setValue(notificationPermission())
         }
         document.addEventListener('visibilitychange', update)
+        window.addEventListener('notify-desk:permission', update)
         let status
         try {
           const query = navigator.permissions?.query?.({ name: 'notifications' })
           if (query !== undefined) {
             void query.then((result) => {
+              if (!alive) return
               status = result
               result.addEventListener?.('change', update)
             }, () => {})
@@ -380,6 +526,7 @@ window.__ModuleLoader__.load({
         return () => {
           alive = false
           document.removeEventListener('visibilitychange', update)
+          window.removeEventListener('notify-desk:permission', update)
           status?.removeEventListener?.('change', update)
         }
       }, [])
@@ -522,7 +669,6 @@ window.__ModuleLoader__.load({
 
       const change = (next) => {
         if (pending) return
-        if (next) requestPermission()
         if (next && notificationPermission() === 'denied' && typeof reportFailure === 'function') {
           reportFailure(t('error.blocked'))
         }
@@ -538,14 +684,60 @@ window.__ModuleLoader__.load({
       if (prefs.notify && permission === 'default') note = t('permission.pending')
       else if (prefs.notify && permission === 'denied') note = t('permission.blocked')
 
-      return h(PaneFrame, {
+      return h(React.Fragment, null, h(PaneFrame, {
         label: t('notify.label'),
         checked: prefs.notify,
         disabled: locked || pending,
         onChange: change,
         description: t('notify.description'),
         note,
-      })
+      }), h(NotificationActions, { t, sessionId }))
+    }
+
+    function NotificationActions({ t, sessionId }) {
+      const permission = usePermission()
+      const connection = useStreamState()
+      const [feedback, setFeedback] = React.useState(null)
+      const [pending, setPending] = React.useState(false)
+      const secure = window.isSecureContext === true
+      const supported = typeof Notification !== 'undefined'
+      const fail = (error) => setFeedback(t('system.failure', { message: messageOf(error) }))
+      const allow = async () => {
+        setFeedback(null)
+        setPending(true)
+        try {
+          // Invoke synchronously in the click's user activation, before awaiting worker work.
+          const result = await Notification.requestPermission()
+          window.dispatchEvent(new Event('notify-desk:permission'))
+          if (result === 'denied') setFeedback(t('permission.blocked'))
+          else if (result === 'default') setFeedback(t('permission.pending'))
+        } catch (error) { fail(error) }
+        finally { setPending(false) }
+      }
+      const test = async () => {
+        setFeedback(null)
+        setPending(true)
+        try {
+          const sent = await showSystemNotification(t('system.testTitle'), t('system.testBody'), sessionId)
+          setFeedback(t(sent ? 'system.testSent' : 'permission.pending'))
+        } catch (error) { fail(error) }
+        finally { setPending(false) }
+      }
+      return h('div', { className: 'dsh-nd-notificationActions' },
+        h('button', {
+          type: 'button', role: 'menuitem', className: 'dsh-nd-action',
+          disabled: !secure || !supported || pending || permission !== 'default',
+          onClick: allow,
+        }, t(!supported ? 'system.unsupported' : permission === 'granted' ? 'system.allowed' : permission === 'denied' ? 'system.denied' : 'system.allow')),
+        h('button', {
+          type: 'button', role: 'menuitem', className: 'dsh-nd-action',
+          disabled: !secure || pending || permission !== 'granted', onClick: test,
+        }, t('system.test')),
+        !secure ? h('p', { className: 'dsh-nd-note', role: 'status' }, t('system.insecure')) : null,
+        feedback ? h('p', { className: 'dsh-nd-note', role: 'status', 'aria-live': 'polite' }, feedback) : null,
+        h('p', { className: 'dsh-nd-note', role: 'status' }, t(`system.stream.${connection}`)),
+        h('p', { className: 'dsh-nd-note' }, t('system.limit')),
+      )
     }
 
     function RetryPane(props) {
@@ -584,10 +776,9 @@ window.__ModuleLoader__.load({
 
       React.useEffect(() => {
         let disposed = false
-        let source
-        const controller = typeof AbortController === 'function' ? new AbortController() : undefined
 
-        const present = (payload) => {
+        const present = async (payload) => {
+          if (disposed) return
           const translate = tRef.current
           const kind = typeof payload.kind === 'string' ? payload.kind : 'completed'
           const detail = typeof payload.detail === 'string' ? payload.detail : ''
@@ -610,20 +801,10 @@ window.__ModuleLoader__.load({
               // Focusing is best effort.
             }
           }
-          if (notificationPermission() === 'granted') {
-            try {
-              const note = new Notification(title, {
-                body,
-                tag: `notify-desk:${payload.sessionId ?? ''}`,
-              })
-              note.onclick = () => {
-                open()
-                note.close()
-              }
-              return
-            } catch {
-              // Fall through to the in-page notice.
-            }
+          try {
+            if (await deliverOutcome(title, body, payload, open, () => !disposed)) return
+          } catch {
+            // Permission granted but delivery failed: keep the result visible in the app.
           }
           if (disposed) return
           setToast({ id: payload.id, title, body, open })
@@ -633,49 +814,35 @@ window.__ModuleLoader__.load({
           }, 8000)
         }
 
-        const connect = () => {
-          if (disposed) return
+        let disconnect = () => {}
+        try {
+          disconnect = subscribeNotifications(payload => { void present(payload) }, updateStreamState)
+        } catch {
+          updateStreamState('reconnecting')
+        }
+
+        const openRequestedSession = (sessionId) => {
+          if (typeof sessionId !== 'string' || !sessionId || sessionId.length > 256) return
+          openSession?.(sessionId)
+          window.focus()
+        }
+        const workerMessage = (event) => {
+          if (event.data?.type === 'notify-desk:open-session') openRequestedSession(event.data.sessionId)
+        }
+        navigator.serviceWorker?.addEventListener('message', workerMessage)
+        const prefix = '#notify-desk-session='
+        if (window.location.hash.startsWith(prefix)) {
           try {
-            source = new EventSource(EVENTS_URL)
-          } catch {
-            return
-          }
-          source.onmessage = (event) => {
-            if (typeof event.data !== 'string') return
-            let payload
-            try {
-              payload = JSON.parse(event.data)
-            } catch {
-              return
-            }
-            if (payload !== null && typeof payload === 'object') present(payload)
-          }
+            const sessionId = decodeURIComponent(window.location.hash.slice(prefix.length))
+            history.replaceState(null, '', window.location.pathname + window.location.search)
+            openRequestedSession(sessionId)
+          } catch { /* Malformed external fragment: do not navigate. */ }
         }
-
-        if (typeof navigator !== 'undefined' && navigator.locks?.request) {
-          // One tab raises each notification; another tab takes over when it closes.
-          navigator.locks.request('notify-desk.notifier', { signal: controller?.signal }, () => {
-            connect()
-            return new Promise(() => {})
-          }).catch(() => {})
-        } else {
-          connect()
-        }
-
-        // Browsers require a user gesture for the permission prompt; default-on
-        // notifications therefore ask on the first interaction in the page.
-        const gesture = () => {
-          requestPermissionIfWanted()
-        }
-        document.addEventListener('pointerdown', gesture, { capture: true, once: true })
-        document.addEventListener('keydown', gesture, { capture: true, once: true })
 
         return () => {
           disposed = true
-          document.removeEventListener('pointerdown', gesture, true)
-          document.removeEventListener('keydown', gesture, true)
-          controller?.abort()
-          source?.close()
+          navigator.serviceWorker?.removeEventListener('message', workerMessage)
+          disconnect()
           window.clearTimeout(timerRef.current)
         }
       }, [])
@@ -694,6 +861,7 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'notify-desk: dictionaries')
         ctx.effect(() => ensureStyles(), 'notify-desk: styles')
+
         ctx.effect(function* () {
           yield ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
             name: 'conversation.input.model.options',

@@ -11,9 +11,12 @@ Both switches live in the composer's model menu, below **Model** and **Effort**;
 
 ## Limits and caveats
 
-- Notifications arrive in an open DSH page. Closing the page stops them; there is no service worker or push subscription.
-- Browsers require a secure context for system notifications. On a plain HTTP origin, a browser may refuse them; the plugin then shows an in-page notice in the top-right corner.
-- The first user gesture in the page asks for notification permission when it is still undecided.
+- Notifications arrive while a DSH page or its built-in PWA is open and connected. Android may suspend background pages/apps; closing the app stops new delivery. There is no Web Push subscription.
+- DSH already supplies its own PWA manifest and installation support. Use your browser's **Install app** / **Add to Home screen** menu; this plugin adds no installation button or duplicate manifest.
+- Open **Model → Notify when done → Allow system notifications** to grant permission manually. Then choose **Send test notification** and check Android's notification shade or Windows' notification center. OS notification settings and Do Not Disturb can affect display.
+- The same pane shows **Automatic notifications: connected** when the server event stream is open. The test button checks local display only; task outcomes arrive over that stream. Each page connects independently, and only display is briefly coordinated across tabs, so a dormant or old tab cannot indefinitely block a new subscriber.
+- The plugin uses `ServiceWorkerRegistration.showNotification()` for Android, with a desktop `Notification` fallback. Its worker is limited to `/plugin/notify-desk/`; it never intercepts requests, caches pages, or replaces the DSH root worker.
+- A trusted HTTPS connection is required. If permission is unavailable or display fails, a notice appears inside the page. Click a system notification to return to the corresponding Session; already displayed worker notifications can reopen DSH even after its page closes.
 - Automatic continuation never overrides a human stop: pressing Stop ends the episode. It also stops on a completed turn, a blocked turn, the retry limit, or the wall-clock timeout.
 - Subagent Sessions neither notify nor auto-retry; their parent Session owns the outcome.
 
@@ -31,4 +34,8 @@ Change these values in the profile's `cordis.patch.yml` under the `notify-desk` 
 
 ## Routes
 
-The Host half registers two owner-authenticated routes under `/plugin/notify-desk/`: `state` (GET/POST JSON) and `events` (SSE). They exist only in profiles with a Web server.
+The Host half registers two owner-authenticated routes under `/plugin/notify-desk/`: `state` (GET/POST JSON) and `events` (SSE), plus the anonymous `sw.js` (GET/HEAD JavaScript only) used for notification display and clicks. The worker serves no Session data and receives no push messages. These routes exist only in profiles with a Web server.
+
+## Validation
+
+Run `npm test` (or `node --test tests/*.test.mjs`) for worker-click, route, permission, mobile delivery, fallback and disposal tests. Real OS notification delivery requires an authorized browser/device and is not established by unit tests alone.

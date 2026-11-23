@@ -1,6 +1,6 @@
 {
   "name": "@local/notify-desk",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
   "description": "Browser completion notifications and automatic continuation for DSH sessions",
@@ -13,10 +13,12 @@
   "files": [
     "index.js",
     "client.js",
+    "sw.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "tests/*.test.mjs"
   ],
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
@@ -28,6 +30,9 @@
         "@deepseek-ai/dsh-client-ui-conversation"
       ]
     }
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
   },
   "engines": {
     "dsh": "^0.2.2-rc.5"
