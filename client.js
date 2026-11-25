@@ -29,6 +29,24 @@ window.__ModuleLoader__.load({
     const DEFAULTS = { notify: true, autoContinue: false, limits: null }
 
     const en = {
+      'native.title': 'Model request retries',
+      'native.description': 'Change DSH’s native request retry count for the selected provider. This is separate from the chat Auto-retry on error switch. Values are saved to this profile and survive restart; existing requests may keep their captured policy.',
+      'native.provider': 'Model provider',
+      'native.count': 'Retry count',
+      'native.finite': 'Limited',
+      'native.unlimited': 'Unlimited',
+      'native.warning': 'Unlimited uses DSH always mode: every model request error, including invalid credentials or exhausted quota, may retry until success or Stop. Each request can incur charges.',
+      'native.help': 'Retries are additional attempts after the initial request. Finite mode retains eligible error codes and backoff. Existing chat auto-continuation settings are unchanged.',
+      'native.save': 'Save',
+      'native.loading': 'Loading retry settings…',
+      'native.saving': 'Saving…',
+      'native.saved': 'Saved. Applies to later model requests.',
+      'native.invalid': 'Enter a whole number from 1 to 9,007,199,254,740,991, or select Unlimited.',
+      'native.empty': 'No supported provider configurations are available. Supports DeepSeek API key, DeepSeek account and pi-ai providers.',
+      'native.executor': 'The DSH request retry executor is not enabled. Enable it before changing retries.',
+      'native.failed': 'Could not load or save retry settings. Check the Host configuration and retry.',
+      'native.retry': 'Reload settings',
+
       'system.insecure': 'A trusted HTTPS connection is required. Resolve certificate warnings before installing or enabling system notifications.',
       'system.limit': 'Keep a DSH page or app open and connected for task notifications. Android may suspend background apps; closing the app stops delivery. Installation does not enable Web Push.',
       'system.stream.connecting': 'Automatic notifications: connecting…',
@@ -70,6 +88,24 @@ window.__ModuleLoader__.load({
     }
 
     const zh = {
+      'native.title': '模型请求重试次数',
+      'native.description': '修改所选服务商的 DSH 内置请求重试次数，与聊天里的“报错自动重试”开关相互独立。设置保存到当前 profile，重启后保留；已发起的请求可能仍使用原策略。',
+      'native.provider': '模型服务商',
+      'native.count': '重试次数',
+      'native.finite': '有限次数',
+      'native.unlimited': '无限',
+      'native.warning': '无限采用 DSH 的 always 模式：包括密钥错误、额度不足在内的所有模型请求错误，都可能持续重试直到成功或手动停止。重复请求可能产生费用。',
+      'native.help': '次数指首次请求失败后的额外尝试次数。有限模式保留可重试错误类型和退避间隔。聊天中的自动继续设置保持不变。',
+      'native.save': '保存',
+      'native.loading': '正在加载重试设置…',
+      'native.saving': '正在保存…',
+      'native.saved': '已保存，将用于后续模型请求。',
+      'native.invalid': '请输入 1 至 9,007,199,254,740,991 的整数，或选择“无限”。',
+      'native.empty': '没有可修改的服务商配置。支持 DeepSeek API key、DeepSeek 账号及 pi-ai 服务商。',
+      'native.executor': 'DSH 请求重试执行器未启用，请先启用后再修改次数。',
+      'native.failed': '无法加载或保存重试设置，请检查 Host 配置后重试。',
+      'native.retry': '重新加载设置',
+
       'system.insecure': '需要受信任的 HTTPS 连接。请先解决证书警告，再安装应用或启用系统通知。',
       'system.limit': '任务通知需要保持 DSH 页面或应用打开并连接。Android 可能暂停后台应用；关闭应用后停止投递。安装应用不会自动启用 Web Push。',
       'system.stream.connecting': '自动通知：正在连接…',
@@ -255,6 +291,15 @@ window.__ModuleLoader__.load({
   line-height: 18px;
   overflow-wrap: anywhere;
 }
+.dsh-nd-settings { max-width: 600px; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; }
+.dsh-nd-settings h3 { margin: 0 0 8px; font-size: 14px; font-weight: 500; }
+.dsh-nd-settings-description { color: var(--dsw-alias-label-secondary); margin: 8px 0; }
+.dsh-nd-settings fieldset { border: 0; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 8px; }
+.dsh-nd-settings label { display: block; }
+.dsh-nd-settings select, .dsh-nd-settings input { box-sizing: border-box; width: 100%; max-width: 420px; padding: 7px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit; }
+.dsh-nd-settings select:focus-visible, .dsh-nd-settings input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.dsh-nd-settings .dsh-nd-action { width: fit-content; min-width: 80px; margin: 4px 0; text-align: center; }
+.dsh-nd-settings-warning { margin: 4px 0; color: var(--dsw-alias-state-warn-primary); }
 .dsh-nd-notificationActions {
   margin-top: 6px;
   padding-top: 6px;
@@ -786,6 +831,98 @@ window.__ModuleLoader__.load({
       })
     }
 
+    function NativeRetrySettings({ t }) {
+      const [providers, setProviders] = React.useState([])
+      const [providerId, setProviderId] = React.useState('')
+      const [count, setCount] = React.useState('5')
+      const [unlimited, setUnlimited] = React.useState(false)
+      const [loading, setLoading] = React.useState(true)
+      const [saving, setSaving] = React.useState(false)
+      const [executor, setExecutor] = React.useState(false)
+      const [status, setStatus] = React.useState(null)
+      const [failed, setFailed] = React.useState(false)
+      const id = React.useId()
+      const applyData = (data, requested) => {
+        const rows = Array.isArray(data.providers) ? data.providers : []
+        setProviders(rows)
+        setExecutor(data.executorAvailable === true)
+        const row = rows.find(item => item.id === requested) || rows[0]
+        setProviderId(row?.id || '')
+        setUnlimited(row?.retries === 'unlimited')
+        setCount(row?.retries === 'unlimited' ? '5' : String(row?.retries ?? 5))
+      }
+      const reload = async (signal) => {
+        setLoading(true)
+        setFailed(false)
+        setStatus(null)
+        try {
+          const response = await fetch('/plugin/notify-desk/native-retry', { credentials: 'same-origin', signal })
+          if (!response.ok) throw new Error('load failed')
+          const data = await response.json()
+          if (!signal?.aborted) applyData(data, providerId)
+        } catch {
+          if (!signal?.aborted) { setFailed(true); setStatus('native.failed') }
+        } finally { if (!signal?.aborted) setLoading(false) }
+      }
+      React.useEffect(() => {
+        const abort = new AbortController()
+        void reload(abort.signal)
+        return () => abort.abort()
+      }, [])
+      const choose = (value) => {
+        const row = providers.find(item => item.id === value)
+        setProviderId(value)
+        setUnlimited(row?.retries === 'unlimited')
+        setCount(row?.retries === 'unlimited' ? '5' : String(row?.retries ?? 5))
+        setStatus(null)
+      }
+      const save = async (event) => {
+        event.preventDefault()
+        if (saving) return
+        if (!unlimited && (!/^\d+$/.test(count) || !Number.isSafeInteger(Number(count)) || Number(count) < 1)) {
+          setStatus('native.invalid')
+          return
+        }
+        setSaving(true)
+        setStatus(null)
+        try {
+          const response = await fetch('/plugin/notify-desk/native-retry', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ providerId, retries: unlimited ? 'unlimited' : Number(count) }),
+          })
+          if (!response.ok) throw new Error('save failed')
+          applyData(await response.json(), providerId)
+          setStatus('native.saved')
+        } catch { setStatus('native.failed') }
+        finally { setSaving(false) }
+      }
+      return h('section', { className: 'dsh-nd-settings' },
+        h('h3', null, t('native.title')),
+        h('p', { className: 'dsh-nd-settings-description' }, t('native.description')),
+        loading ? h('p', { role: 'status' }, t('native.loading')) : null,
+        !loading && !failed && !executor ? h('p', { role: 'status' }, t('native.executor')) : null,
+        !loading && !failed && !providers.length ? h('p', { role: 'status' }, t('native.empty')) : null,
+        providers.length ? h('form', { onSubmit: save },
+          h('fieldset', { disabled: loading || saving || failed || !executor },
+            h('label', { htmlFor: id + '-provider' }, t('native.provider')),
+            h('select', { id: id + '-provider', value: providerId, onChange: event => choose(event.target.value) },
+              ...providers.map(row => h('option', { key: row.id, value: row.id }, row.label))),
+            h('label', { htmlFor: id + '-mode' }, t('native.count')),
+            h('select', { id: id + '-mode', value: unlimited ? 'unlimited' : 'finite', onChange: event => { setUnlimited(event.target.value === 'unlimited'); setStatus(null) } },
+              h('option', { value: 'finite' }, t('native.finite')),
+              h('option', { value: 'unlimited' }, t('native.unlimited'))),
+            !unlimited ? h('input', { type: 'number', min: 1, max: Number.MAX_SAFE_INTEGER, step: 1,
+              'aria-label': t('native.count'), value: count, onChange: event => { setCount(event.target.value); setStatus(null) } }) : null,
+            unlimited ? h('p', { className: 'dsh-nd-settings-warning' }, t('native.warning')) : null,
+            h('p', { className: 'dsh-nd-settings-description' }, t('native.help')),
+            h('button', { type: 'submit', className: 'dsh-nd-action' }, t(saving ? 'native.saving' : 'native.save')),
+          )) : null,
+        status ? h('p', { role: 'status', 'aria-live': 'polite' }, t(status)) : null,
+        failed ? h('button', { type: 'button', className: 'dsh-nd-action', disabled: loading, onClick: () => { void reload() } }, t('native.retry')) : null,
+      )
+    }
+
     function Notifier(props) {
       const { t, openSession } = props
       const tRef = React.useRef(t)
@@ -874,6 +1011,9 @@ window.__ModuleLoader__.load({
         ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'notify-desk: dictionaries')
         ctx.effect(() => ensureStyles(), 'notify-desk: styles')
 
+        ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+          name: 'plugins.bundle.config', key: '@local/notify-desk', locale: NS,
+        }, NativeRetrySettings))
         ctx.effect(function* () {
           yield ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
             name: 'conversation.input.model.options',

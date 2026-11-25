@@ -17,6 +17,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { notificationText, resultPreview, questionPreview } from './notification-content.js'
+import { applyNativeRetrySettings } from './native-retry-settings.js'
 
 /** Patch-level defaults; every value can be changed in cordis.patch.yml. */
 const DEFAULTS = Object.freeze({
@@ -49,6 +50,7 @@ export const inject = ['agents', 'sessions']
  * @param config - Optional patch configuration overriding {@link DEFAULTS}.
  */
 export function apply(ctx, config) {
+  applyNativeRetrySettings(ctx)
   const settings = resolveSettings(config)
   /** Session preference by Session id; absence means the configured defaults. */
   const prefs = new Map()

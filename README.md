@@ -65,6 +65,16 @@ Both switches live in the composer's model menu, below **Model** and **Effort**;
 
 ## Configuration
 
+### Native model request retry count
+
+Open **Plugins → Notify desk → Model request retries**. Choose the model provider, select **Limited** and enter a positive whole number (1 or higher), or select **Unlimited**, then click **Save**. Counts are extra attempts after the initial request. Provider settings are persisted through DSH's configuration editor and survive restart. Existing requests may keep the policy captured when they began.
+
+Finite mode changes the provider's native `retryPolicy.maxRetries`, preserving its eligible failure codes, backoff and unrelated configuration. Unlimited uses DSH's native `always` mode, which retries **every** model-request failure—including invalid credentials and exhausted quota—until success, cancellation or disposal. Repeated requests can incur charges. Switching back to finite mode restores normal eligibility handling.
+
+This affects the selected provider across the current profile, and is independent of the chat **Auto-retry on error** feature that adds follow-up messages after a turn fails. Existing chat toggles, follow-up retry limits and notifications are unchanged. Supported provider configurations: pi-ai providers, DeepSeek API key and DeepSeek account. A profile configuration editor and enabled DSH LLM retry executor are required. Expression-based provider/policy configurations are not modified by this form.
+
+### Existing auto-continuation options
+
 Change these values in the profile's `cordis.patch.yml` under the `notify-desk` entry:
 
 | Key | Default | Meaning |
@@ -76,6 +86,8 @@ Change these values in the profile's `cordis.patch.yml` under the `notify-desk` 
 | `autoRetryDelayMs` | `1500` | Delay before queueing a continuation, so the failed driver can settle. |
 
 ## Routes
+
+The Host also provides owner-authenticated `GET/POST /plugin/notify-desk/native-retry` for reading sanitized native retry settings and saving a selected provider's retry policy. This endpoint never returns credentials.
 
 The Host half registers two owner-authenticated routes under `/plugin/notify-desk/`: `state` (GET/POST JSON) and `events` (SSE), plus the anonymous `sw.js` (GET/HEAD JavaScript only) used for notification display and clicks. The worker serves no Session data and receives no push messages. These routes exist only in profiles with a Web server.
 

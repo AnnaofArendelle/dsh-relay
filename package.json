@@ -1,6 +1,6 @@
 {
   "name": "@local/notify-desk",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "description": "Browser completion notifications and automatic continuation for DSH sessions",
@@ -13,6 +13,7 @@
   "files": [
     "index.js",
     "notification-content.js",
+    "native-retry-settings.js",
     "client.js",
     "sw.js",
     "cordis.patch.yml",
