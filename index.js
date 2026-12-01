@@ -18,6 +18,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { notificationText, resultPreview, questionPreview } from './notification-content.js'
 import { applyNativeRetrySettings } from './native-retry-settings.js'
+import { applyConfigFileSettings } from './config-file-settings.js'
 
 /** Patch-level defaults; every value can be changed in cordis.patch.yml. */
 const DEFAULTS = Object.freeze({
@@ -42,7 +43,7 @@ const DETAIL_LIMIT = 160
 const CONTINUATION_IDLE_WAIT_MS = 5000
 
 export const name = 'notify-desk'
-export const inject = ['agents', 'sessions']
+export const inject = ['agents']
 
 /**
  * Register the turn observer, the continuation driver, and the browser routes.
@@ -51,6 +52,7 @@ export const inject = ['agents', 'sessions']
  */
 export function apply(ctx, config) {
   applyNativeRetrySettings(ctx)
+  applyConfigFileSettings(ctx)
   const settings = resolveSettings(config)
   /** Session preference by Session id; absence means the configured defaults. */
   const prefs = new Map()

@@ -19,6 +19,8 @@ window.__ModuleLoader__.load({
     const NS = 'notifyDesk'
     /** Authenticated Host route holding the two Session toggles. */
     const STATE_URL = '/plugin/notify-desk/state'
+    /** Provider-scoped YAML view used by the Models page. */
+    const MODELS_YAML_URL = '/plugin/notify-desk/models-yaml'
     /** Authenticated Host SSE route carrying final outcomes. */
     const EVENTS_URL = '/plugin/notify-desk/events'
     /** Root-menu pane key for the notification settings. */
@@ -46,6 +48,19 @@ window.__ModuleLoader__.load({
       'native.executor': 'The DSH request retry executor is not enabled. Enable it before changing retries.',
       'native.failed': 'Could not load or save retry settings. Check the Host configuration and retry.',
       'native.retry': 'Reload settings',
+
+
+      'my.mode': 'YAML mode',
+      'my.description': 'Show every configured model provider as one YAML block: copy it, paste it, edit it, and apply. Applying writes credentials first, then configuration; the form above refreshes from the saved profile.',
+      'my.showSecrets': 'Show keys in plaintext',
+      'my.hidden': 'Keys are not loaded in this view. Turn on “Show keys in plaintext” to fetch, edit or copy them; to paste a document from another device, turn it on first.',
+      'my.apply': 'Apply YAML',
+      'my.reload': 'Reload',
+      'my.applied': 'Applied {applied} entries and {credentials} credentials.',
+      'my.partial': 'Applied {applied} entries, {credentials} credentials; failed: {detail}.',
+      'my.loading': 'Reading provider configuration…',
+      'my.empty': 'No model provider configuration is addressable in this profile.',
+      'my.failed': 'YAML operation failed: {message}',
 
       'system.insecure': 'A trusted HTTPS connection is required. Resolve certificate warnings before installing or enabling system notifications.',
       'system.limit': 'Keep a DSH page or app open and connected for task notifications. Android may suspend background apps; closing the app stops delivery. Installation does not enable Web Push.',
@@ -105,6 +120,19 @@ window.__ModuleLoader__.load({
       'native.executor': 'DSH 请求重试执行器未启用，请先启用后再修改次数。',
       'native.failed': '无法加载或保存重试设置，请检查 Host 配置后重试。',
       'native.retry': '重新加载设置',
+
+
+      'my.mode': 'YAML 模式',
+      'my.description': '把所有已配置的模型提供商显示为一段 YAML：可整段复制、粘贴、编辑并应用。应用时先写凭据再写配置，上方表单随后从已保存的 profile 刷新。',
+      'my.showSecrets': '明文显示密钥',
+      'my.hidden': '此视图不会加载密钥。打开“明文显示密钥”后才可取回、编辑或复制；要从另一台设备粘贴，请先打开它。',
+      'my.apply': '应用 YAML',
+      'my.reload': '重新读取',
+      'my.applied': '已应用 {applied} 个条目、{credentials} 项凭据。',
+      'my.partial': '已应用 {applied} 个条目、{credentials} 项凭据；失败：{detail}。',
+      'my.loading': '正在读取提供商配置…',
+      'my.empty': '当前 profile 没有可编辑的模型提供商配置。',
+      'my.failed': 'YAML 操作失败：{message}',
 
       'system.insecure': '需要受信任的 HTTPS 连接。请先解决证书警告，再安装应用或启用系统通知。',
       'system.limit': '任务通知需要保持 DSH 页面或应用打开并连接。Android 可能暂停后台应用；关闭应用后停止投递。安装应用不会自动启用 Web Push。',
@@ -300,6 +328,12 @@ window.__ModuleLoader__.load({
 .dsh-nd-settings select:focus-visible, .dsh-nd-settings input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 .dsh-nd-settings .dsh-nd-action { width: fit-content; min-width: 80px; margin: 4px 0; text-align: center; }
 .dsh-nd-settings-warning { margin: 4px 0; color: var(--dsw-alias-state-warn-primary); }
+.dsh-nd-catalog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dsh-nd-config-text { box-sizing: border-box; width: 100%; min-height: 220px; padding: 8px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 18px; resize: vertical; }
+.dsh-nd-config-text:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.dsh-nd-catalog-actions .dsh-nd-action { width: auto; min-width: 96px; margin: 4px 0; }
+.dsh-nd-catalog-check { display: flex; gap: 8px; align-items: flex-start; }
+.dsh-nd-catalog-draft { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; padding: 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; }
 .dsh-nd-notificationActions {
   margin-top: 6px;
   padding-top: 6px;
@@ -651,7 +685,7 @@ window.__ModuleLoader__.load({
     }
 
     /** The primitives switch markup and behavior, under this bundle's classes. */
-    function Switch({ checked, label, disabled, describedBy, onChange }) {
+    function Switch({ checked, label, disabled, describedBy, onChange, autoFocus = true }) {
       return h(
         'button',
         {
@@ -661,7 +695,7 @@ window.__ModuleLoader__.load({
           'aria-label': label,
           'aria-describedby': describedBy,
           disabled,
-          autoFocus: true,
+          autoFocus,
           className: 'dsh-nd-switch',
           onClick: () => onChange(!checked),
         },
@@ -923,6 +957,135 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Models page footer: native retry counts plus the provider YAML block. */
+    function ModelsFooterSettings(props) {
+      return h(React.Fragment, null,
+        h(NativeRetrySettings, props),
+        h(ModelsYamlPanel, props),
+      )
+    }
+
+    /** Models page: one YAML block for every configured provider, keys included on request. */
+    function ModelsYamlPanel({ t }) {
+      const [open, setOpen] = React.useState(false)
+      const [showSecrets, setShowSecrets] = React.useState(false)
+      const [text, setText] = React.useState('')
+      const [meta, setMeta] = React.useState({ ids: [], credentials: 0, unresolved: [] })
+      const [loading, setLoading] = React.useState(false)
+      const [pending, setPending] = React.useState(false)
+      const [status, setStatus] = React.useState(null)
+      const [dirty, setDirty] = React.useState(false)
+      const id = React.useId()
+
+      const fail = error => setStatus({ key: 'my.failed', values: { message: messageOf(error) } })
+
+      const load = React.useCallback(async (secrets) => {
+        setLoading(true)
+        setStatus(null)
+        try {
+          const response = await fetch(`${MODELS_YAML_URL}?credentials=${secrets ? '1' : '0'}`, { credentials: 'same-origin' })
+          const data = await response.json().catch(() => null)
+          if (!response.ok) throw new Error(data?.message ?? `HTTP ${response.status}`)
+          setText(typeof data?.yaml === 'string' ? data.yaml : '')
+          setDirty(false)
+          setMeta({
+            ids: Array.isArray(data?.ids) ? data.ids : [],
+            credentials: data?.credentials ?? 0,
+            unresolved: Array.isArray(data?.unresolved) ? data.unresolved : [],
+          })
+        } catch (error) { fail(error) }
+        finally { setLoading(false) }
+      }, [])
+
+      const toggleOpen = (next) => {
+        setOpen(next)
+        setStatus(null)
+        if (next) void load(showSecrets)
+      }
+
+      const toggleSecrets = (next) => {
+        setShowSecrets(next)
+        if (!open) return
+        // Enabling plaintext on unsaved text must not replace a pasted document
+        // from another device; only a clean buffer is reloaded to show real keys.
+        if (next && dirty) return
+        void load(next)
+      }
+
+      const apply = async () => {
+        if (pending) return
+        setPending(true)
+        setStatus(null)
+        try {
+          const response = await fetch(MODELS_YAML_URL, {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ document: text, mode: 'merge', includeCredentials: showSecrets }),
+          })
+          const data = await response.json().catch(() => null)
+          if (!response.ok) throw new Error(data?.message ?? `HTTP ${response.status}`)
+          const failed = Array.isArray(data?.failures) ? data.failures : []
+          setStatus({
+            key: failed.length > 0 ? 'my.partial' : 'my.applied',
+            values: {
+              applied: Array.isArray(data?.applied) ? data.applied.length : 0,
+              credentials: Array.isArray(data?.credentials) ? data.credentials.length : 0,
+              detail: failed.map(item => `${item.id} (${item.code})`).join(', '),
+            },
+          })
+          await load(showSecrets)
+        } catch (error) { fail(error) }
+        finally { setPending(false) }
+      }
+
+      return h('section', { className: 'dsh-nd-settings' },
+        h('div', { className: 'dsh-nd-switchRow' },
+          h('span', { className: 'dsh-nd-switchLabel' }, t('my.mode')),
+          h(Switch, {
+            checked: open,
+            label: t('my.mode'),
+            disabled: false,
+            describedBy: `${id}-desc`,
+            onChange: toggleOpen,
+            autoFocus: false,
+          }),
+        ),
+        h('p', { id: `${id}-desc`, className: 'dsh-nd-settings-description' }, t('my.description')),
+        !open ? null : h(React.Fragment, null,
+          h('div', { className: 'dsh-nd-switchRow' },
+            h('span', { className: 'dsh-nd-switchLabel' }, t('my.showSecrets')),
+            h(Switch, {
+              checked: showSecrets,
+              label: t('my.showSecrets'),
+              disabled: loading || pending,
+              onChange: toggleSecrets,
+              autoFocus: false,
+            }),
+          ),
+          loading
+            ? h('p', { role: 'status' }, t('my.loading'))
+            : meta.ids.length === 0
+              ? h('p', { role: 'status' }, t('my.empty'))
+              : h(React.Fragment, null,
+                !showSecrets ? h('p', { className: 'dsh-nd-settings-warning' }, t('my.hidden')) : null,
+                meta.unresolved.length > 0 && showSecrets
+                  ? h('p', { className: 'dsh-nd-settings-warning' }, `${meta.unresolved.length}  unresolved: ${meta.unresolved.join(', ')}`)
+                  : null,
+                h('textarea', {
+                  id: `${id}-yaml`, className: 'dsh-nd-config-text', spellCheck: false,
+                  value: text, readOnly: !showSecrets, disabled: pending, rows: 18,
+                  onChange: event => { setText(event.target.value); setDirty(true) },
+                }),
+                h('div', { className: 'dsh-nd-catalog-actions' },
+                  h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending || !showSecrets, onClick: apply }, t('my.apply')),
+                  h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending, onClick: () => { void load(showSecrets) } }, t('my.reload')),
+                ),
+              ),
+        ),
+        status !== null ? h('p', { role: 'status', 'aria-live': 'polite' }, t(status.key, status.values ?? {})) : null,
+      )
+    }
+
     function Notifier(props) {
       const { t, openSession } = props
       const tRef = React.useRef(t)
@@ -1011,9 +1174,10 @@ window.__ModuleLoader__.load({
         ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'notify-desk: dictionaries')
         ctx.effect(() => ensureStyles(), 'notify-desk: styles')
 
-        ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
-          name: 'plugins.bundle.config', key: '@local/notify-desk', locale: NS,
-        }, NativeRetrySettings))
+        // Declared seat at the bottom of Settings → Models; absent on older DSH builds.
+        ctx.slots.inject('settings.models.footer', () => ctx.slots.register({
+          name: 'settings.models.footer', id: 'notify-desk.models-settings', order: 100, locale: NS,
+        }, ModelsFooterSettings))
         ctx.effect(function* () {
           yield ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
             name: 'conversation.input.model.options',

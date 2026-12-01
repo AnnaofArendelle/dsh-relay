@@ -4,7 +4,7 @@ Browser completion notifications and automatic continuation for DeepSeek Harness
 
 ## Install on a fresh DSH
 
-The bundle declares DSH compatibility as `^0.2.2-rc.5` and has been tested on DSH `0.2.2-rc.5`. Use the Web UI with its standard model menu. The plugin is plain JavaScript: no build step or npm publishing is required.
+The bundle declares no `engines.dsh` and no DSH peer dependencies, so any DSH release may load it. Features that need a newer API hide themselves instead of failing: the model-menu switches need the model-menu option slots, the plugin-details retry form needs the bundle configuration seat, and model import/export needs the Models footer seat plus the profile configuration editor. Notification and auto-continuation code paths only need the agent registry and a Web server. Older releases are best effort and were not verified here; the version used for development was `0.2.2-rc.5`. The plugin is plain JavaScript: no build step or npm publishing is required.
 
 ### Web UI
 
@@ -67,11 +67,21 @@ Both switches live in the composer's model menu, below **Model** and **Effort**;
 
 ### Native model request retry count
 
-Open **Plugins → Notify desk → Model request retries**. Choose the model provider, select **Limited** and enter a positive whole number (1 or higher), or select **Unlimited**, then click **Save**. Counts are extra attempts after the initial request. Provider settings are persisted through DSH's configuration editor and survive restart. Existing requests may keep the policy captured when they began.
+Open **Settings → Models** and find **Model request retries** below the provider rows. Choose the model provider, select **Limited** and enter a positive whole number (1 or higher), or select **Unlimited**, then click **Save**. Counts are extra attempts after the initial request. Provider settings are persisted through DSH's configuration editor and survive restart. Existing requests may keep the policy captured when they began.
 
 Finite mode changes the provider's native `retryPolicy.maxRetries`, preserving its eligible failure codes, backoff and unrelated configuration. Unlimited uses DSH's native `always` mode, which retries **every** model-request failure—including invalid credentials and exhausted quota—until success, cancellation or disposal. Repeated requests can incur charges. Switching back to finite mode restores normal eligibility handling.
 
 This affects the selected provider across the current profile, and is independent of the chat **Auto-retry on error** feature that adds follow-up messages after a turn fails. Existing chat toggles, follow-up retry limits and notifications are unchanged. Supported provider configurations: pi-ai providers, DeepSeek API key and DeepSeek account. A profile configuration editor and enabled DSH LLM retry executor are required. Expression-based provider/policy configurations are not modified by this form.
+
+### YAML mode on the Models page
+
+At the bottom of **Settings → Models**, **YAML mode** shows every configured model provider as one YAML block — the provider blocks, models, endpoints and (when enabled) the resolved API keys — in a textarea you can copy and paste as a whole.
+
+- **Show keys in plaintext** reloads the block with `apiKey:` values filled in. While it is off the block is masked and read-only, so an accidental apply cannot overwrite a key with bullets.
+- **Apply YAML** extracts pasted `apiKey` values into DSH's credential store first, removes them from the configuration, then writes the configuration through `configEditor`. The form above refreshes from the saved profile, so YAML edits appear in the form.
+- **Reload** re-reads the profile, discarding unsaved text.
+
+Placement note: DSH provides no header seat that knows which settings section is active — `settings.action` renders in the Settings header for every section — so the switch lives in the Models page's own extension area rather than its top-right corner. A true form/YAML mode swap would mean replacing the Models section wholesale; this panel adds to it instead.
 
 ### Existing auto-continuation options
 
