@@ -25,7 +25,7 @@ function fixture() {
   }
   const ctx = {
     get: key => key === 'configEditor' ? editor : undefined,
-    inject(keys, apply) { apply({ effect: fn => fn(), webServer: { register(value) { routes[value.path] = value; return () => {} } } }) },
+    inject(keys, apply) { if (keys.length === 1 && keys[0] === 'webServer') apply({ effect: fn => fn(), webServer: { register(value) { routes[value.path] = value; return () => {} } } }); return () => {} },
   }
   return { ctx, rows, routes, edits, editor, route: () => routes['/plugin/notify-desk/models-yaml'] }
 }

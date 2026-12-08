@@ -19,6 +19,8 @@ import { readFileSync } from 'node:fs'
 import { notificationText, resultPreview, questionPreview } from './notification-content.js'
 import { applyNativeRetrySettings } from './native-retry-settings.js'
 import { applyConfigFileSettings } from './config-file-settings.js'
+import { Config as PluginConfig } from './config.js'
+import { applyAutoCompaction, AUTO_COMPACTION_CANCEL_REASON } from './auto-compaction.js'
 
 /** Patch-level defaults; every value can be changed in cordis.patch.yml. */
 const DEFAULTS = Object.freeze({
@@ -43,6 +45,7 @@ const DETAIL_LIMIT = 160
 const CONTINUATION_IDLE_WAIT_MS = 5000
 
 export const name = 'notify-desk'
+export const Config = PluginConfig
 export const inject = ['agents']
 
 /**
@@ -53,6 +56,13 @@ export const inject = ['agents']
 export function apply(ctx, config) {
   applyNativeRetrySettings(ctx)
   applyConfigFileSettings(ctx)
+  applyAutoCompaction(ctx, config, (kind, session, detail) => {
+    if (kind === 'compaction-completed') {
+      publish(kind, session, detail)
+    } else {
+      publish(kind, session, detail, detail)
+    }
+  })
   const settings = resolveSettings(config)
   /** Session preference by Session id; absence means the configured defaults. */
   const prefs = new Map()
@@ -166,6 +176,10 @@ export function apply(ctx, config) {
         return
       case 'aborted': {
         const cause = typeof reason.reason?.kind === 'string' ? reason.reason.kind : 'legacy'
+        if (cause === 'hook' && reason.reason?.reason === AUTO_COMPACTION_CANCEL_REASON) {
+          retries.delete(sessionId)
+          return
+        }
         if (cause === 'user') {
           retries.delete(sessionId)
           if (!continuesQueued) publish('stopped', session, 'Stopped by request.')

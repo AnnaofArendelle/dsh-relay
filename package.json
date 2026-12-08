@@ -1,9 +1,9 @@
 {
   "name": "@local/notify-desk",
-  "version": "1.4.0",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
-  "description": "Browser completion notifications, automatic continuation, retry settings and model catalog import/export for DSH sessions",
+  "description": "Browser completion notifications, automatic continuation, retry settings and automatic compaction for DSH sessions",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -12,6 +12,9 @@
   },
   "files": [
     "index.js",
+    "runtime-schema.js",
+    "config.js",
+    "auto-compaction.js",
     "notification-content.js",
     "native-retry-settings.js",
     "config-file-settings.js",
@@ -27,7 +30,12 @@
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {
       "platform": "web",
-      "immediately": true
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings-models",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-chat"
+      ]
     }
   },
   "scripts": {

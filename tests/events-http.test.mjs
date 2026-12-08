@@ -21,7 +21,7 @@ test('a live SSE response stays open after GET completes and receives a finished
     get() {},
     effect,
     agents: { get(id) { return id === session.id ? agent : undefined } },
-    inject(_names, fn) { fn({ effect, webServer: { register(route) { routes.set(route.path, route); return () => {} } } }) },
+    inject(names, fn) { if (names.length === 1 && names[0] === 'webServer') fn({ effect, webServer: { register(route) { routes.set(route.path, route); return () => {} } } }); return () => {} },
   }
   apply(ctx, {})
   const server = createServer((req, res) => routes.get('/plugin/notify-desk/events').handler(req, res, { principal: { kind: 'owner' } }))
