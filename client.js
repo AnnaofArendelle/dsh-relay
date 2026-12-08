@@ -13,6 +13,7 @@ window.__ModuleLoader__.load({
   id: '@local/notify-desk',
   factory(require) {
     const React = require('react')
+    const { createPortal } = require('react-dom')
     const h = React.createElement
 
     /** Client locale namespace owned by this bundle. */
@@ -31,6 +32,36 @@ window.__ModuleLoader__.load({
     const DEFAULTS = { notify: true, autoContinue: false, limits: null }
 
     const en = {
+      'auto.title': 'Scheduled context compaction',
+      'auto.description': 'At the step or turn limit, DSH compacts history inside the current Agent run and naturally continues with the summary. It does not cancel the turn or send a follow-up message. The schedule applies globally, to one provider, or to one exact provider/model. Other routes retain pressure-based compaction. Counters reset only after a successful summary; a failed or unsafe compaction keeps the existing history and lets the run continue.',
+      'auto.enable': 'Enable scheduled compaction',
+      'auto.unit': 'Count by',
+      'auto.steps': 'Steps',
+      'auto.turns': 'Turns',
+      'auto.interval': 'Compact every',
+      'auto.scope': 'Apply to',
+      'auto.global': 'All providers and models',
+      'auto.provider': 'One provider',
+      'auto.model': 'One provider and model',
+      'auto.chooseProvider': 'Choose provider',
+      'auto.chooseModel': 'Choose model',
+      'auto.routeHelp': 'No configured model routes are available. Check the Models page configuration.',
+      'auto.save': 'Save schedule',
+      'auto.loading': 'Loading schedule…',
+      'auto.saved': 'Schedule saved.',
+      'auto.unavailable': 'The DSH compaction backend is unavailable.',
+      'auto.failed': 'Could not load or save the schedule.',
+      'auto.countSteps': '{count} steps',
+      'auto.stats.title': 'Compaction statistics',
+      'auto.stats.sinceSteps': 'Steps since compaction',
+      'auto.stats.sinceTurns': 'Turns since compaction',
+      'auto.stats.total': 'Successful compactions',
+      'auto.stats.failure': 'Last automatic compaction failed',
+      'auto.stats.failureValue': 'Yes',
+      'notify.title.compaction-completed': 'DSH context compacted',
+      'notify.body.compaction-completed': '{detail}',
+      'notify.title.compaction-failed': 'DSH compaction failed',
+      'notify.body.compaction-failed': '{detail}',
       'native.title': 'Model request retries',
       'native.description': 'Change DSH’s native request retry count for the selected provider. This is separate from the chat Auto-retry on error switch. Values are saved to this profile and survive restart; existing requests may keep their captured policy.',
       'native.provider': 'Model provider',
@@ -103,6 +134,36 @@ window.__ModuleLoader__.load({
     }
 
     const zh = {
+      'auto.title': '按步数自动压缩上下文',
+      'auto.description': '达到步数或轮数限制时，DSH 会在当前 Agent 运行中压缩历史，并使用摘要自然继续；不会取消当前轮次，也不会发送插件续跑消息。计划可应用于全局、单个服务商或精确的服务商/模型，其他路由保留压力压缩。只有成功生成摘要后计数才清零；压缩失败或没有安全选区时保留原历史并继续运行。',
+      'auto.enable': '启用定量自动压缩',
+      'auto.unit': '计数单位',
+      'auto.steps': '步',
+      'auto.turns': '轮',
+      'auto.interval': '每达到多少',
+      'auto.scope': '应用范围',
+      'auto.global': '全局（所有服务商与模型）',
+      'auto.provider': '指定服务商',
+      'auto.model': '指定服务商和模型',
+      'auto.chooseProvider': '选择服务商',
+      'auto.chooseModel': '选择模型',
+      'auto.routeHelp': '没有可用的模型路由，请检查“设置 → 模型”中的配置。',
+      'auto.save': '保存设置',
+      'auto.loading': '正在读取设置…',
+      'auto.saved': '设置已保存。',
+      'auto.unavailable': 'DSH 上下文压缩后端不可用。',
+      'auto.failed': '无法加载或保存自动压缩设置。',
+      'auto.countSteps': '{count}步',
+      'auto.stats.title': '压缩统计',
+      'auto.stats.sinceSteps': '上次压缩后的步数',
+      'auto.stats.sinceTurns': '上次压缩后的轮数',
+      'auto.stats.total': '成功压缩次数',
+      'auto.stats.failure': '上次自动压缩失败',
+      'auto.stats.failureValue': '是',
+      'notify.title.compaction-completed': 'DSH 上下文已压缩',
+      'notify.body.compaction-completed': '{detail}',
+      'notify.title.compaction-failed': 'DSH 上下文压缩失败',
+      'notify.body.compaction-failed': '{detail}',
       'native.title': '模型请求重试次数',
       'native.description': '修改所选服务商的 DSH 内置请求重试次数，与聊天里的“报错自动重试”开关相互独立。设置保存到当前 profile，重启后保留；已发起的请求可能仍使用原策略。',
       'native.provider': '模型服务商',
@@ -327,6 +388,31 @@ window.__ModuleLoader__.load({
 .dsh-nd-settings select, .dsh-nd-settings input { box-sizing: border-box; width: 100%; max-width: 420px; padding: 7px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit; }
 .dsh-nd-settings select:focus-visible, .dsh-nd-settings input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 .dsh-nd-settings .dsh-nd-action { width: fit-content; min-width: 80px; margin: 4px 0; text-align: center; }
+.dsh-nd-auto-form { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.dsh-nd-auto-form input, .dsh-nd-auto-form select { box-sizing: border-box; width: min(100%, 320px); padding: 7px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit; }
+.dsh-nd-auto-form .dsh-nd-action { margin-left: 0; }
+.dsh-nd-stat-root { display: inline-flex; align-items: center; align-self: center; flex: 0 1 auto; min-width: 72px; max-width: 100%; vertical-align: middle; font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px); line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px)); }
+.dsh-nd-stat-pill { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; min-width: 0; max-width: 100%; margin: 0; padding: 1px 8px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-tertiary); font: inherit; font-variant-numeric: tabular-nums; line-height: inherit; text-align: start; white-space: nowrap; cursor: pointer; }
+.dsh-nd-stat-icon { width: 14px; height: 14px; flex: none; }
+.dsh-nd-stat-pill > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsh-nd-stat-pill[aria-expanded=true] { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary); }
+@media (hover: hover) { .dsh-nd-stat-pill:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary); } }
+.dsh-nd-stat-pill:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.dsh-nd-stat-details { position: fixed; z-index: 1100; box-sizing: border-box; width: max-content; min-width: min(300px, calc(100vw - 24px)); max-width: min(440px, calc(100vw - 24px)); padding: 16px; border: 0; border-radius: var(--dsw-radius-lg); background: var(--dsw-specific-menu); backdrop-filter: var(--dsw-menu-backdrop-filter); --dsw-elevation-stroke-color: var(--dsw-alias-border-l1); box-shadow: var(--dsw-elevation-prominent); font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); max-height: calc(100dvh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px))); overflow-x: hidden; overflow-y: auto; top: max(12px, var(--dsh-frame-overlay-top, 12px)); bottom: max(12px, calc(anchor(top) + 8px)); left: max(12px, anchor(left)); right: 12px; position-area: none; position-try-fallbacks: --nd-stat-window, --nd-stat-opposite, --nd-stat-wide-opposite, --nd-stat-tall, --nd-stat-viewport; align-self: end; justify-self: start; height: fit-content; min-height: 0; margin: 0; }
+.dsh-nd-stat-title { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 8px; color: var(--dsw-alias-label-primary); font-weight: 500; }
+.dsh-nd-stat-title-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.dsh-nd-stat-title-value { font-variant-numeric: tabular-nums; }
+.dsh-nd-stat-rule { margin-bottom: 10px; border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.dsh-nd-stat-details dl { display: grid; grid-template-columns: minmax(76px, auto) minmax(0, 1fr); gap: 6px 16px; margin: 0; color: var(--dsw-alias-label-tertiary); }
+.dsh-nd-stat-details dt, .dsh-nd-stat-details dd { min-width: 0; margin: 0; }
+.dsh-nd-stat-details dd { color: var(--dsw-alias-label-secondary); text-align: right; font-variant-numeric: tabular-nums; }
+.dsh-nd-stat-details .dsh-nd-stat-failure { color: var(--dsw-alias-state-warn-primary); }
+.dsh-nd-stat-tooltip { position: fixed; z-index: 1101; bottom: calc(anchor(top) + 8px); left: max(12px, min(anchor(left), calc(100vw - 172px))); max-width: min(160px, calc(100vw - 24px)); padding: 4px 8px; border-radius: var(--dsw-radius-sm); background: var(--dsw-specific-menu); box-shadow: var(--dsw-elevation-prominent); color: var(--dsw-alias-label-primary); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; pointer-events: none; }
+@position-try --nd-stat-window { position-area: none; top: max(12px, var(--dsh-frame-overlay-top, 12px)); bottom: max(12px, calc(anchor(top) + 8px)); left: 12px; right: 12px; margin: 0; align-self: safe end; justify-self: safe end; }
+@position-try --nd-stat-opposite { top: max(12px, calc(anchor(bottom) + 8px)); bottom: 12px; align-self: start; }
+@position-try --nd-stat-wide-opposite { top: max(12px, calc(anchor(bottom) + 8px)); bottom: 12px; left: 12px; right: 12px; align-self: start; justify-self: safe end; }
+@position-try --nd-stat-tall { position-area: none; top: max(12px, var(--dsh-frame-overlay-top, 12px)); bottom: 12px; left: max(12px, anchor(left)); right: 12px; margin: 0; align-self: safe start; justify-self: start; }
+@position-try --nd-stat-viewport { position-area: none; inset: max(12px, var(--dsh-frame-overlay-top, 12px)) 12px 12px; margin: 0; align-self: safe start; justify-self: safe end; }
 .dsh-nd-settings-warning { margin: 4px 0; color: var(--dsw-alias-state-warn-primary); }
 .dsh-nd-catalog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .dsh-nd-config-text { box-sizing: border-box; width: 100%; min-height: 220px; padding: 8px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 18px; resize: vertical; }
@@ -502,7 +588,7 @@ window.__ModuleLoader__.load({
     }
 
     function notificationCopy(payload, translate) {
-      const kinds = ['completed', 'failed', 'stopped', 'blocked', 'retry-stopped', 'input-required']
+      const kinds = ['completed', 'failed', 'stopped', 'blocked', 'retry-stopped', 'input-required', 'compaction-completed', 'compaction-failed']
       const kind = kinds.includes(payload.kind) ? payload.kind : 'completed'
       const sessionTitle = typeof payload.sessionTitle === 'string' && payload.sessionTitle.trim()
         ? payload.sessionTitle.trim() : ''
@@ -957,9 +1043,199 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function AutoCompactionSettings({ t }) {
+      const [enabled, setEnabled] = React.useState(false)
+      const [unit, setUnit] = React.useState('steps')
+      const [interval, setIntervalValue] = React.useState('20')
+      const [scope, setScope] = React.useState('global')
+      const [provider, setProvider] = React.useState('')
+      const [model, setModel] = React.useState('')
+      const [routes, setRoutes] = React.useState([])
+      const [available, setAvailable] = React.useState(false)
+      const [loading, setLoading] = React.useState(true)
+      const [saving, setSaving] = React.useState(false)
+      const [status, setStatus] = React.useState(null)
+      const id = React.useId()
+      const load = React.useCallback(async (signal) => {
+        setLoading(true)
+        try {
+          const [response, routesResponse] = await Promise.all([
+            fetch('/plugin/notify-desk/auto-compaction', { credentials: 'same-origin', signal }),
+            fetch('/plugin/notify-desk/auto-compaction/routes', { credentials: 'same-origin', signal }),
+          ])
+          if (!response.ok) throw new Error('load')
+          const value = await response.json()
+          const routeValue = routesResponse.ok ? await routesResponse.json() : { routes: [] }
+          if (signal?.aborted) return
+          setRoutes(Array.isArray(routeValue.routes) ? routeValue.routes : [])
+          setEnabled(value.enabled === true)
+          setUnit(value.unit === 'turns' ? 'turns' : 'steps')
+          setIntervalValue(String(value.interval ?? 20))
+          setScope(value.scope ?? 'global')
+          setProvider(value.provider ?? '')
+          setModel(value.model ?? '')
+          setAvailable(value.available === true)
+          setStatus(null)
+        } catch {
+          if (!signal?.aborted) setStatus('auto.failed')
+        } finally { if (!signal?.aborted) setLoading(false) }
+      }, [])
+      React.useEffect(() => {
+        const controller = new AbortController()
+        void load(controller.signal)
+        return () => controller.abort()
+      }, [load])
+      const save = async (event) => {
+        event.preventDefault()
+        if (saving || !/^[1-9]\d*$/.test(interval) || !Number.isSafeInteger(Number(interval))) {
+          setStatus('auto.failed')
+          return
+        }
+        setSaving(true); setStatus(null)
+        try {
+          const response = await fetch('/plugin/notify-desk/auto-compaction', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ enabled, unit, interval: Number(interval), scope, provider, model }),
+          })
+          const value = await response.json().catch(() => null)
+          if (!response.ok) throw new Error(value?.message ?? 'save')
+          setEnabled(value.enabled === true)
+          setUnit(value.unit)
+          setIntervalValue(String(value.interval))
+          setScope(value.scope ?? scope)
+          setProvider(value.provider ?? provider)
+          setModel(value.model ?? model)
+          setAvailable(value.available === true)
+          setStatus('auto.saved')
+        } catch { setStatus('auto.failed') }
+        finally { setSaving(false) }
+      }
+      const fieldDisabled = loading || saving || (enabled && !available)
+      const providers = [...new Set(routes.map(route => route.provider).filter(Boolean))]
+      const models = [...new Set(routes.filter(route => route.provider === provider).map(route => route.model).filter(Boolean))]
+      return h('section', { className: 'dsh-nd-settings' },
+        h('h3', null, t('auto.title')),
+        h('p', { className: 'dsh-nd-settings-description' }, t('auto.description')),
+        h('div', { className: 'dsh-nd-switchRow' },
+          h('span', { className: 'dsh-nd-switchLabel' }, t('auto.enable')),
+          h(Switch, { checked: enabled, label: t('auto.enable'), disabled: loading || saving || (!available && !enabled), onChange: value => setEnabled(value), autoFocus: false }),
+        ),
+        !available && !loading ? h('p', { className: 'dsh-nd-settings-warning' }, t('auto.unavailable')) : null,
+        h('form', { className: 'dsh-nd-auto-form', onSubmit: save },
+          h('label', { htmlFor: `${id}-unit` }, t('auto.unit')),
+          h('select', { id: `${id}-unit`, value: unit, disabled: fieldDisabled, onChange: event => setUnit(event.target.value) },
+            h('option', { value: 'steps' }, t('auto.steps')),
+            h('option', { value: 'turns' }, t('auto.turns'))),
+          h('label', { htmlFor: `${id}-interval` }, `${t('auto.interval')} ${t(`auto.${unit}`)}`),
+          h('input', { id: `${id}-interval`, type: 'number', min: 1, step: 1, value: interval, disabled: fieldDisabled,
+            onChange: event => setIntervalValue(event.target.value) }),
+          h('label', { htmlFor: `${id}-scope` }, t('auto.scope')),
+          h('select', { id: `${id}-scope`, value: scope, disabled: fieldDisabled, onChange: event => setScope(event.target.value) },
+            h('option', { value: 'global' }, t('auto.global')),
+            h('option', { value: 'provider' }, t('auto.provider')),
+            h('option', { value: 'model' }, t('auto.model'))),
+          scope !== 'global' ? h(React.Fragment, null,
+            h('label', { htmlFor: `${id}-provider` }, t('native.provider')),
+            h('select', { id: `${id}-provider`, value: provider, disabled: fieldDisabled || providers.length === 0,
+              onChange: event => { setProvider(event.target.value); setModel('') } },
+              h('option', { value: '' }, t('auto.chooseProvider')),
+              provider && !providers.includes(provider) ? h('option', { value: provider }, provider) : null,
+              ...providers.map(item => h('option', { key: item, value: item }, item))),
+          ) : null,
+          scope === 'model' ? h(React.Fragment, null,
+            h('label', { htmlFor: `${id}-model` }, t('auto.chooseModel')),
+            h('select', { id: `${id}-model`, value: model, disabled: fieldDisabled || !provider || models.length === 0,
+              onChange: event => setModel(event.target.value) },
+              h('option', { value: '' }, t('auto.chooseModel')),
+              model && !models.includes(model) ? h('option', { value: model }, model) : null,
+              ...models.map(item => h('option', { key: item, value: item }, item))),
+          ) : null,
+          scope !== 'global' && routes.length === 0 ? h('p', { className: 'dsh-nd-settings-description' }, t('auto.routeHelp')) : null,
+          h('button', { type: 'submit', className: 'dsh-nd-action', disabled: fieldDisabled }, t('auto.save')),
+        ),
+        status ? h('p', { role: 'status', 'aria-live': 'polite' }, t(status)) : null,
+      )
+    }
+
+    function AutoCompactionStats({ useProjection, t }) {
+      const stats = useProjection('notifyDeskAutoCompaction')
+      const [open, setOpen] = React.useState(false)
+      const [tooltip, setTooltip] = React.useState(false)
+      const rootRef = React.useRef(null)
+      const panelRef = React.useRef(null)
+      const labelRef = React.useRef(null)
+      const timerRef = React.useRef(null)
+      const id = React.useId().replace(/[^a-zA-Z0-9_-]/g, '')
+      const anchorName = `--nd-stat-${id}`
+      const panelId = `nd-stat-panel-${id}`
+      const tooltipId = `nd-stat-tooltip-${id}`
+      const hideTooltip = () => {
+        clearTimeout(timerRef.current)
+        setTooltip(false)
+      }
+      const showTooltip = () => {
+        clearTimeout(timerRef.current)
+        const label = labelRef.current
+        if (!open && label && label.scrollWidth > label.clientWidth) {
+          timerRef.current = setTimeout(() => setTooltip(true), 200)
+        }
+      }
+      React.useEffect(() => () => clearTimeout(timerRef.current), [])
+      React.useEffect(() => {
+        if (!open) return
+        const dismissOutside = event => {
+          if (event.target instanceof Node && !rootRef.current?.contains(event.target) && !panelRef.current?.contains(event.target)) setOpen(false)
+        }
+        const dismissEscape = event => {
+          if (event.key === 'Escape') {
+            setOpen(false)
+            rootRef.current?.querySelector('button')?.focus()
+          }
+        }
+        document.addEventListener('pointerdown', dismissOutside, true)
+        document.addEventListener('click', dismissOutside, true)
+        document.addEventListener('keydown', dismissEscape)
+        return () => {
+          document.removeEventListener('pointerdown', dismissOutside, true)
+          document.removeEventListener('click', dismissOutside, true)
+          document.removeEventListener('keydown', dismissEscape)
+        }
+      }, [open])
+      if (!stats) return null
+      const hasData = stats.stepsSinceCompaction > 0 || stats.turnsSinceCompaction > 0 || stats.totalCompactions > 0 || stats.lastCompactionFailed
+      if (!hasData) return null
+      const label = t('auto.countSteps', { count: stats.stepsSinceCompaction })
+      const icon = h('svg', { className: 'dsh-nd-stat-icon', viewBox: '0 0 24 24', 'aria-hidden': true, focusable: false },
+        h('path', { d: 'M4 3h16M4 21h16M12 4v6m-3-3 3 3 3-3M12 20v-6m-3 3 3-3 3 3M5 12h14', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinejoin: 'round', strokeLinecap: 'round' }))
+      const rows = [
+        h('dt', { key: 'steps' }, t('auto.stats.sinceSteps')), h('dd', { key: 'steps-v' }, stats.stepsSinceCompaction),
+        h('dt', { key: 'turns' }, t('auto.stats.sinceTurns')), h('dd', { key: 'turns-v' }, stats.turnsSinceCompaction),
+        h('dt', { key: 'total' }, t('auto.stats.total')), h('dd', { key: 'total-v' }, stats.totalCompactions),
+      ]
+      if (stats.lastCompactionFailed) rows.push(h(React.Fragment, { key: 'failed' }, h('dt', { className: 'dsh-nd-stat-failure' }, t('auto.stats.failure')), h('dd', null, t('auto.stats.failureValue'))))
+      return h('span', { ref: rootRef, style: { anchorName }, className: 'dsh-nd-stat-root', 'data-composer-stat': 'auto-compaction' },
+        h('button', { type: 'button', className: 'dsh-nd-stat-pill', 'aria-expanded': open,
+          'aria-haspopup': 'dialog', 'aria-controls': open ? panelId : undefined,
+          'aria-describedby': tooltip && !open ? tooltipId : undefined,
+          'aria-label': `${t('auto.stats.title')} · ${label}`,
+          onMouseEnter: showTooltip, onMouseLeave: hideTooltip, onFocus: showTooltip, onBlur: hideTooltip,
+          onClick: () => { hideTooltip(); setOpen(value => !value) } },
+          icon, h('span', { ref: labelRef }, label)),
+        tooltip && !open ? createPortal(h('div', { id: tooltipId, role: 'tooltip', className: 'dsh-nd-stat-tooltip', style: { positionAnchor: anchorName } }, label), document.body) : null,
+        open ? createPortal(h('div', { ref: panelRef, id: panelId, className: 'dsh-nd-stat-details', role: 'dialog', 'aria-label': t('auto.stats.title'), style: { positionAnchor: anchorName } },
+          h('div', { className: 'dsh-nd-stat-title' },
+            h('span', { className: 'dsh-nd-stat-title-label' }, icon, t('auto.stats.title')),
+            h('span', { className: 'dsh-nd-stat-title-value' }, label)),
+          h('div', { className: 'dsh-nd-stat-rule', 'aria-hidden': true }),
+          h('dl', null, ...rows)), document.body) : null,
+      )
+    }
+
     /** Models page footer: native retry counts plus the provider YAML block. */
     function ModelsFooterSettings(props) {
       return h(React.Fragment, null,
+        h(AutoCompactionSettings, props),
         h(NativeRetrySettings, props),
         h(ModelsYamlPanel, props),
       )
@@ -1178,6 +1454,9 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('settings.models.footer', () => ctx.slots.register({
           name: 'settings.models.footer', id: 'notify-desk.models-settings', order: 100, locale: NS,
         }, ModelsFooterSettings))
+        ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+          name: 'conversation.composer.dock', id: 'notify-desk.auto-compaction-stats', order: 2, locale: NS,
+        }, AutoCompactionStats))
         ctx.effect(function* () {
           yield ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
             name: 'conversation.input.model.options',

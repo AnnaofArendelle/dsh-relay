@@ -120,11 +120,13 @@ function registeredRoutes() {
     on() {},
     effect() {},
     inject(dependencies, callback) {
+      if (dependencies[0] !== 'webServer') return () => {}
       assert.deepEqual(dependencies, ['webServer'])
       callback({
         effect: (register) => { register() },
         webServer: { register: (route) => { routes.push(route); return () => {} } },
       })
+      return () => {}
     },
   }
   apply(ctx, {})

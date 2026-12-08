@@ -65,7 +65,20 @@ Both switches live in the composer's model menu, below **Model** and **Effort**;
 
 ## Configuration
 
-### Native model request retry count
+### Automatic context compaction
+
+The **Auto context compaction** section at the top of **Settings → Models** offers a hard schedule alongside DSH pressure compaction:
+
+- **Steps** awaits native `compactRegion` before the next model step, inside the same open turn. DSH naturally uses the updated summary for its next request; the plugin never cancels the turn or sends a continuation message. A final step is handled by the awaited `agent/turn-stopping` hook.
+- **Turns** checks the closing turn in that same hook, compacts before its normal end commits, and does not manufacture a new turn. A turn already covered by a closing compaction is not counted again.
+- **Scope** applies the schedule globally, to one provider, or to one exact provider/model. Matching routes use the scheduled boundary; other routes retain ordinary pressure-based compaction.
+- The foldable icon-and-step-count pill beside the existing session-stat pills shows steps/turns since the last successful compaction and the total successful count. Counts come from the durable session log and reset only after a successful compaction (manual or automatic).
+
+If no safe history prefix exists, or summarization fails (including a summary that does not shrink the original), the plugin reports the compaction failure and lets the existing run continue with its unchanged history. It retries only after fresh work or a relevant policy change. Genuine user/parent cancellation still stops the run.
+
+To make hard-limit mode authoritative, this bundle enables `dsh-compaction-basic` with its native `auto` pressure listeners disabled. Notify-desk invokes pressure compaction for routes outside the selected scope. Native overflow-recovery and model-switch pressure listeners are therefore also suppressed by the backend setting; `/compact` remains available for manual use when that command is configured. The compaction backend, token meter and summarization route must be available.
+
+
 
 Open **Settings → Models** and find **Model request retries** below the provider rows. Choose the model provider, select **Limited** and enter a positive whole number (1 or higher), or select **Unlimited**, then click **Save**. Counts are extra attempts after the initial request. Provider settings are persisted through DSH's configuration editor and survive restart. Existing requests may keep the policy captured when they began.
 

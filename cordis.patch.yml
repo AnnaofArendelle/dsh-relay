@@ -7,3 +7,14 @@
         maxAutoRetries: 5
         autoRetryTimeoutMinutes: 20
         autoRetryDelayMs: 1500
+        autoCompactionEnabled: false
+        autoCompactionUnit: steps
+        autoCompactionInterval: 20
+        autoCompactionScope: global
+        autoCompactionProvider: ''
+        autoCompactionModel: ''
+- id: compaction-basic
+  name: '@deepseek-ai/dsh-compaction-basic'
+  disabled: false
+  config:
+    auto: false
