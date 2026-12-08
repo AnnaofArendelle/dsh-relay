@@ -6,7 +6,7 @@ Session utilities for DeepSeek Harness: notifications, request retries, automati
 
 本项目以一个可安装的 DSH 插件包，为长时间运行的 Agent 任务提供状态通知、失败处理、上下文维护和模型配置入口。它从通知插件发展而来，但功能已经不再局限于通知。
 
-> **命名与兼容性**：仓库名为 `dsh-relay`。为保持现有安装兼容，内部包名 `@local/notify-desk`、插件 ID `notify-desk`、路由前缀 `/plugin/notify-desk/` 保持不变，界面仍可能显示 **Notify desk / 通知台**。
+> **命名与兼容性**：仓库名为 `dsh-relay`。为保持现有安装兼容，内部包名 `@local/notify-desk`、插件 ID `notify-desk`、路由前缀 `/plugin/notify-desk/` 保持不变，界面中的插件名称自 `1.6.1` 起统一为 **DSH Relay**。
 
 ## 功能概览
 
@@ -47,7 +47,7 @@ Session utilities for DeepSeek Harness: notifications, request retries, automati
    https://github.com/AnnaofArendelle/dsh-relay.git
    ```
 
-3. 审阅源码并安装，在需要时启用 **Notify desk / 通知台**。
+3. 审阅源码并安装，在需要时启用 **DSH Relay**。旧版本可能仍显示 **Notify desk / 通知台**。
 4. 按安装结果执行重启要求；如果控件未出现，刷新原 DSH 页面。
 5. 在 **模型菜单 → 完成后通知** 中授权系统通知，并发送测试通知。
 

@@ -1,9 +1,14 @@
 {
   "name": "@local/notify-desk",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "private": true,
   "type": "module",
-  "description": "Browser completion notifications, automatic continuation, retry settings and automatic compaction for DSH sessions",
+  "description": "DSH Relay: session notifications, automatic continuation, native request retries, scheduled context compaction, and model configuration management for DeepSeek Harness",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AnnaofArendelle/dsh-relay.git"
+  },
+  "homepage": "https://github.com/AnnaofArendelle/dsh-relay#readme",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
