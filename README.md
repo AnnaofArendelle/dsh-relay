@@ -1,119 +1,198 @@
-# Notify desk
+# DSH Relay
 
-Browser completion notifications and automatic continuation for DeepSeek Harness Sessions.
+**面向 DeepSeek Harness 的会话运行与配置工具集。**
 
-## Install on a fresh DSH
+Session utilities for DeepSeek Harness: notifications, request retries, automatic continuation, scheduled context compaction, and model configuration management.
 
-The bundle declares no `engines.dsh` and no DSH peer dependencies, so any DSH release may load it. Features that need a newer API hide themselves instead of failing: the model-menu switches need the model-menu option slots, the plugin-details retry form needs the bundle configuration seat, and model import/export needs the Models footer seat plus the profile configuration editor. Notification and auto-continuation code paths only need the agent registry and a Web server. Older releases are best effort and were not verified here; the version used for development was `0.2.2-rc.5`. The plugin is plain JavaScript: no build step or npm publishing is required.
+本项目以一个可安装的 DSH 插件包，为长时间运行的 Agent 任务提供状态通知、失败处理、上下文维护和模型配置入口。它从通知插件发展而来，但功能已经不再局限于通知。
 
-### Web UI
+> **命名与兼容性**：仓库名为 `dsh-relay`。为保持现有安装兼容，内部包名 `@local/notify-desk`、插件 ID `notify-desk`、路由前缀 `/plugin/notify-desk/` 保持不变，界面仍可能显示 **Notify desk / 通知台**。
 
-1. Open **Plugins → Add plugin** in the DSH instance you want to use.
-2. Enter this public Git repository address:
+## 功能概览
+
+| 能力 | 作用 | 入口 |
+| --- | --- | --- |
+| 会话通知 | 在主会话完成、失败、停止或需要输入时提醒，并链接回对应会话 | 模型菜单 → 完成后通知 |
+| 交互提醒 | 提问打开时显示问题及选项，不代替用户回答 | 与会话通知共用开关 |
+| 报错自动继续 | 符合条件的失败后追加一次续跑轮次，受次数和时间限制 | 模型菜单 → 报错自动重试 |
+| 原生请求重试 | 按服务商配置 DSH 的请求级重试策略，并持久保存 | 设置 → 模型 → 模型请求重试次数 |
+| 定量上下文压缩 | 按步数或轮数，在当前 Agent 运行中等待原生压缩完成 | 设置 → 模型 → 自动压缩 |
+| 压缩统计 | 查看上次成功压缩后的步数、轮数、成功次数和失败状态 | 输入框底栏 → 图标与步数 |
+| 模型配置 YAML | 查看、复制和应用服务商配置；可选择显示明文密钥 | 设置 → 模型 → YAML 模式 |
+
+### 三种机制的区别
+
+- **原生请求重试**：重试一次失败的模型请求，不创建新的聊天轮次。
+- **报错自动继续**：当前轮次失败后，由插件追加续跑消息，开始新轮次。
+- **上下文压缩**：在原轮次的安全边界等待压缩，随后沿原 Agent 执行循环继续；不会取消当前轮次，也不会发送插件续跑消息。
+
+它们解决不同问题，配置互相独立。用户点击停止后，自动继续不会替用户重新启动任务。
+
+## 安装
+
+### 环境与兼容性
+
+- 使用 DSH Web GUI，并让 **DSH 服务端**能够访问 GitHub。
+- 当前开发与运行核对的版本是 **DSH `0.2.2-rc.5`**。其他版本尚未验证。
+- 这是原生 DSH 插件包，不是独立 Web 应用；JavaScript 源码无需单独构建。
+- 包未声明 `engines.dsh` 或 DSH peer dependency 版本限制。**允许安装不代表兼容已得到验证**；插件依赖 DSH 提供的运行时库、服务及 Client Slots。
+- 系统通知需要受信任的 HTTPS，或浏览器允许的本地回环环境，以及浏览器和系统授权。
+
+### 从 Web GUI 安装
+
+1. 打开 **插件 → 添加插件**。
+2. 输入仓库地址：
 
    ```text
-   https://github.com/AnnaofArendelle/dsh-notify-desk.git
+   https://github.com/AnnaofArendelle/dsh-relay.git
    ```
 
-3. Review the source and install it. Enable **Notify desk** / **通知台** if the result offers **Enable now**. Installation affects the current profile.
-4. Follow any restart message; otherwise refresh the browser if the new controls have not appeared.
-5. Open **Model → Notify when done → Allow system notifications**, grant permission, and choose **Send test notification**. Confirm **Automatic notifications: connected** before testing a real task or question.
+3. 审阅源码并安装，在需要时启用 **Notify desk / 通知台**。
+4. 按安装结果执行重启要求；如果控件未出现，刷新原 DSH 页面。
+5. 在 **模型菜单 → 完成后通知** 中授权系统通知，并发送测试通知。
 
-The repository is public; installation does not require a GitHub token. The DSH server must be able to reach GitHub. Switching npm registries alone does not fix GitHub connectivity.
+安装与配置作用于当前 DSH profile。公开仓库的安装不需要 GitHub token；切换 npm registry 不能替代 GitHub 网络连通性。
 
-### CLI alternative
+### 命令行安装
 
-Run this on the machine running DSH, using the profile that serves your Web UI (usually `web`):
-
-```sh
-dsh plugin --profile web add https://github.com/AnnaofArendelle/dsh-notify-desk.git
-```
-
-If `dsh` is not on your PATH, use your installation's normal DSH launcher with the same arguments. If the CLI reports that a restart is required, restart that DSH instance, then refresh its page.
-
-If Git installation is unavailable but the repository can be downloaded, clone it on the **DSH server** into a persistent directory:
+在运行 DSH 的机器上，选择服务 Web GUI 的 profile：
 
 ```sh
-git clone https://github.com/AnnaofArendelle/dsh-notify-desk.git /path/to/dsh-notify-desk
+dsh plugin --profile web add https://github.com/AnnaofArendelle/dsh-relay.git
 ```
 
-Then enter that directory's **absolute server path** in **Add plugin**. Keep the directory in place while the linked plugin is installed. A path on the phone or Windows browser machine is not a path on a remote DSH server.
+如果 `dsh` 不在 PATH 中，使用该安装的正常启动器并传入相同参数。是否需要重启，以命令结果为准。
 
-For system notifications, use trusted HTTPS (or local `localhost`/loopback), allow notifications in both browser and OS settings, and keep the page/PWA connected. PWA installation is optional and supplied by DSH itself. The default is notifications **on**, automatic retries **off**. There is no closed-app Web Push.
+### 本地链接安装
 
-## What it does
+在 **DSH 服务端**克隆仓库：
 
-- **Notify when done** raises a browser notification when a root Session finishes, fails, is stopped, or waits for input. It is on by default for every Session. Completion notifications show the final reply text, with the Session name in the title.
-- **Input required** sends a reminder as soon as an interactive question opens, without waiting for the turn to end. The notification contains the question and option labels; clicking returns to DSH to answer. It follows the same notification switch and never submits an answer.
-- **Auto-retry on error** queues one follow-up turn when a turn ends in an error, an output-token limit, or a non-user interruption. It is off until you enable it.
+```sh
+git clone https://github.com/AnnaofArendelle/dsh-relay.git /path/to/dsh-relay
+```
 
-Both switches live in the composer's model menu, below **Model** and **Effort**; open a row to see its switch and description. The values are stored per Session in the running host, so a new Session starts from the configured defaults and a host restart returns every Session to them. Clicking a notification opens the Session that finished.
+随后在“添加插件”中输入这个目录的绝对服务端路径。链接安装期间必须保留该目录；浏览器所在手机或电脑上的路径，不等于远程 DSH 服务端的路径。
 
-## Limits and caveats
+## 使用指南
 
-- Reply/question previews are plain text capped at 1,200 Unicode characters; the OS may fold or truncate them further. Click to read the full response. Reasoning, tool results, question details and submitted answers are excluded. Recognizable token/private-key formats are redacted, but this is not a general secret detector. Previews may be visible on the lock screen; use OS notification privacy settings or disable the Session's notifications if needed.
+### 会话通知与自动继续
 
-- Notifications arrive while a DSH page or its built-in PWA is open and connected. Android may suspend background pages/apps; closing the app stops new delivery. There is no Web Push subscription.
-- DSH already supplies its own PWA manifest and installation support. Use your browser's **Install app** / **Add to Home screen** menu; this plugin adds no installation button or duplicate manifest.
-- Open **Model → Notify when done → Allow system notifications** to grant permission manually. Then choose **Send test notification** and check Android's notification shade or Windows' notification center. OS notification settings and Do Not Disturb can affect display.
-- The same pane shows **Automatic notifications: connected** when the server event stream is open. The test button checks local display only; task outcomes arrive over that stream. Each page connects independently, and only display is briefly coordinated across tabs, so a dormant or old tab cannot indefinitely block a new subscriber.
-- The plugin uses `ServiceWorkerRegistration.showNotification()` for Android, with a desktop `Notification` fallback. Its worker is limited to `/plugin/notify-desk/`; it never intercepts requests, caches pages, or replaces the DSH root worker.
-- A trusted HTTPS connection is required. If permission is unavailable or display fails, a notice appears inside the page. Click a system notification to return to the corresponding Session; already displayed worker notifications can reopen DSH even after its page closes.
-- Runtime errors without a recorded `turn/end` also produce failure notifications. When both runtime and durable error events describe the same failure, only one alert is sent. If auto-retry is enabled, intermediate failures stay silent; exhausting retries or being unable to start a continuation sends a final notice.
-- Automatic continuation never overrides a human stop: pressing Stop ends the episode. It also stops on a completed turn, a blocked turn, the retry limit, or the wall-clock timeout.
-- Subagent Sessions neither notify nor auto-retry; their parent Session owns the outcome.
+模型菜单中的两项控制分别管理当前会话的通知和报错自动继续。默认通知开启，自动继续关闭。
 
-## Configuration
+- 完成通知包含最终回复正文预览；交互提醒包含问题及选项文字。
+- 点击通知返回对应会话。插件不会提交问题答案。
+- 通知设置面板中的 **自动通知：已连接** 表示服务端事件流已连接。
+- “发送测试通知”只检查当前设备的显示能力，不证明真实任务事件流可用。
+- 会话开关保存在运行中的 Host 内存中；新会话采用默认值，Host 重启后恢复默认值。
+- 自动继续会在正常完成、等待输入、用户停止、重试次数耗尽或超过时间限制时终止。
+- 子智能体会话不独立发送通知或执行报错自动继续，由主会话处理结果。
 
-### Automatic context compaction
+### 定量上下文压缩
 
-The **Auto context compaction** section at the top of **Settings → Models** offers a hard schedule alongside DSH pressure compaction:
+在 **设置 → 模型** 中启用定量自动压缩，选择单位、阈值与作用范围，然后保存。
 
-- **Steps** awaits native `compactRegion` before the next model step, inside the same open turn. DSH naturally uses the updated summary for its next request; the plugin never cancels the turn or sends a continuation message. A final step is handled by the awaited `agent/turn-stopping` hook.
-- **Turns** checks the closing turn in that same hook, compacts before its normal end commits, and does not manufacture a new turn. A turn already covered by a closing compaction is not counted again.
-- **Scope** applies the schedule globally, to one provider, or to one exact provider/model. Matching routes use the scheduled boundary; other routes retain ordinary pressure-based compaction.
-- The foldable icon-and-step-count pill beside the existing session-stat pills shows steps/turns since the last successful compaction and the total successful count. Counts come from the durable session log and reset only after a successful compaction (manual or automatic).
+- **步数模式**：达到已完成步骤的阈值后，在下一模型步骤前等待原生 `compactRegion` 完成。
+- **轮数模式**：在正常轮次收尾时检查阈值，并在轮次结束提交前压缩。
+- **最后一步**：没有下一次模型步骤时，使用 DSH 的可等待收尾钩子处理；任务本已完成就正常结束，不人为创建新轮次。
+- **失败处理**：没有安全历史选区、摘要未缩短原文或生成失败时，保留原历史并继续运行；不会因为定量压缩失败而主动停止 Agent。
+- **重试时机**：同一边界不会重复尝试；后续有新工作或相关策略变化时才重新检查。
+- **计数**：来自持久会话日志，只有成功压缩才清零。失败不清零；收尾压缩已经覆盖的轮次不会重复计入。
 
-If no safe history prefix exists, or summarization fails (including a summary that does not shrink the original), the plugin reports the compaction failure and lets the existing run continue with its unchanged history. It retries only after fresh work or a relevant policy change. Genuine user/parent cancellation still stops the run.
+**作用范围只限制触发路由。** 计数表示整个会话自上次成功压缩后的工作量，不是单独为每个服务商或模型建立的计数器。指定服务商后，切换到其他服务商不会触发这项定量计划。
 
-To make hard-limit mode authoritative, this bundle enables `dsh-compaction-basic` with its native `auto` pressure listeners disabled. Notify-desk invokes pressure compaction for routes outside the selected scope. Native overflow-recovery and model-switch pressure listeners are therefore also suppressed by the backend setting; `/compact` remains available for manual use when that command is configured. The compaction backend, token meter and summarization route must be available.
+> **原生自动策略的取舍**：当前安装补丁启用 `dsh-compaction-basic`，同时设置其 `auto: false`，使匹配路由的定量计划不被压力阈值提前触发。插件为未匹配路由调用压力压缩，但这并不完整替代后端被关闭的自动监听器：原生模型切换压力检查和上下文溢出恢复监听也会受到影响。即使关闭定量开关，该安装补丁仍存在。请在采用本策略前审阅 [安装补丁](cordis.patch.yml)；本项目不保证修复所有上下文溢出。
 
+压缩期间需要可用的 DSH 压缩服务、摘要模型路由及其凭据。底栏图标仅展示统计；点击后可查看详情。实际显示效果取决于 DSH 和浏览器版本。
 
+### 原生模型请求重试
 
-Open **Settings → Models** and find **Model request retries** below the provider rows. Choose the model provider, select **Limited** and enter a positive whole number (1 or higher), or select **Unlimited**, then click **Save**. Counts are extra attempts after the initial request. Provider settings are persisted through DSH's configuration editor and survive restart. Existing requests may keep the policy captured when they began.
+在 **设置 → 模型 → 模型请求重试次数** 中选择服务商、有限次数或无限模式，然后保存。
 
-Finite mode changes the provider's native `retryPolicy.maxRetries`, preserving its eligible failure codes, backoff and unrelated configuration. Unlimited uses DSH's native `always` mode, which retries **every** model-request failure—including invalid credentials and exhausted quota—until success, cancellation or disposal. Repeated requests can incur charges. Switching back to finite mode restores normal eligibility handling.
+- 次数表示初次请求失败后的额外尝试次数。
+- 有限模式修改服务商的 `retryPolicy.maxRetries`，保留符合条件的错误码、退避和其他配置。
+- 无限模式使用 DSH 的 `always` 策略，永久性错误（例如错误凭据）也可能反复重试，直到成功或停止。
+- 配置持久保存在当前 profile；已经发出的请求可能继续使用此前捕获的策略。
+- 支持所识别的 pi-ai、DeepSeek API key 和 DeepSeek account 配置。表达式形式的配置不由该表单改写。
 
-This affects the selected provider across the current profile, and is independent of the chat **Auto-retry on error** feature that adds follow-up messages after a turn fails. Existing chat toggles, follow-up retry limits and notifications are unchanged. Supported provider configurations: pi-ai providers, DeepSeek API key and DeepSeek account. A profile configuration editor and enabled DSH LLM retry executor are required. Expression-based provider/policy configurations are not modified by this form.
+**无限重试可能产生持续请求及费用。** 它不是故障修复机制，不建议在错误凭据或额度耗尽时开启。
 
-### YAML mode on the Models page
+### 模型配置 YAML
 
-At the bottom of **Settings → Models**, **YAML mode** shows every configured model provider as one YAML block — the provider blocks, models, endpoints and (when enabled) the resolved API keys — in a textarea you can copy and paste as a whole.
+**设置 → 模型 → YAML 模式**以一个文本区域提供当前服务商配置，包括模型和端点等信息。
 
-- **Show keys in plaintext** reloads the block with `apiKey:` values filled in. While it is off the block is masked and read-only, so an accidental apply cannot overwrite a key with bullets.
-- **Apply YAML** extracts pasted `apiKey` values into DSH's credential store first, removes them from the configuration, then writes the configuration through `configEditor`. The form above refreshes from the saved profile, so YAML edits appear in the form.
-- **Reload** re-reads the profile, discarding unsaved text.
+- **显示明文密钥**：重新读取配置并填入解析后的 `apiKey`。关闭时内容遮盖且只读，避免将遮盖字符误写为密钥。
+- **应用 YAML**：提取粘贴的密钥写入 DSH 凭据存储，再通过配置编辑器保存配置。
+- **重新加载**：读取当前 profile，并丢弃未保存的文本。
 
-Placement note: DSH provides no header seat that knows which settings section is active — `settings.action` renders in the Settings header for every section — so the switch lives in the Models page's own extension area rather than its top-right corner. A true form/YAML mode swap would mean replacing the Models section wholesale; this panel adds to it instead.
+> **谨慎应用**：凭据写入和配置保存不是一个原子事务，部分失败可能留下已写入的凭据。提交前请备份配置并确认密钥引用，不要把失败响应理解为所有操作均已回滚。明文 YAML 可能包含敏感信息，不应粘贴到公开 issue 或提交到 Git。
 
-### Existing auto-continuation options
+## 配置参考
 
-Change these values in the profile's `cordis.patch.yml` under the `notify-desk` entry:
+配置项位于 profile 的 `notify-desk` 条目中。通过 DSH 的配置入口修改，不要复制服务端凭据到仓库。
 
-| Key | Default | Meaning |
-|---|---|---|
-| `notifyByDefault` | `true` | Notification state for a Session without a stored choice. |
-| `autoContinueByDefault` | `false` | Auto-retry state for a Session without a stored choice. |
-| `maxAutoRetries` | `5` | Follow-up turns queued in one continuation episode. |
-| `autoRetryTimeoutMinutes` | `20` | Wall-clock limit for one continuation episode. |
-| `autoRetryDelayMs` | `1500` | Delay before queueing a continuation, so the failed driver can settle. |
+| 配置项 | 默认值 | 含义 |
+| --- | --- | --- |
+| `notifyByDefault` | `true` | 新会话的通知默认状态 |
+| `autoContinueByDefault` | `false` | 新会话的报错自动继续默认状态 |
+| `maxAutoRetries` | `5` | 一次自动继续事件允许追加的轮次上限 |
+| `autoRetryTimeoutMinutes` | `20` | 一次自动继续事件的时间上限（分钟） |
+| `autoRetryDelayMs` | `1500` | 失败后追加续跑消息前的等待时间（毫秒） |
+| `autoCompactionEnabled` | `false` | 是否启用定量压缩 |
+| `autoCompactionUnit` | `steps` | `steps` 或 `turns` |
+| `autoCompactionInterval` | `20` | 正整数阈值 |
+| `autoCompactionScope` | `global` | `global`、`provider` 或 `model` |
+| `autoCompactionProvider` | 空字符串 | 指定作用范围的服务商标识 |
+| `autoCompactionModel` | 空字符串 | 精确模型范围中的模型标识 |
 
-## Routes
+定量压缩配置通过 DSH 的配置编辑器持久保存，和内存中的会话通知／自动继续开关不同。路由下拉框目前存在已知的配置结构覆盖限制，不能将空列表视为 DSH 一定没有可用模型。
 
-The Host also provides owner-authenticated `GET/POST /plugin/notify-desk/native-retry` for reading sanitized native retry settings and saving a selected provider's retry policy. This endpoint never returns credentials.
+## 通知与隐私边界
 
-The Host half registers two owner-authenticated routes under `/plugin/notify-desk/`: `state` (GET/POST JSON) and `events` (SSE), plus the anonymous `sw.js` (GET/HEAD JavaScript only) used for notification display and clicks. The worker serves no Session data and receives no push messages. These routes exist only in profiles with a Web server.
+- 正文预览最多 1,200 个 Unicode 字符；系统可能进一步折叠或截断。
+- 不发送思考过程、工具结果或用户已提交的答案。
+- 对可识别的 token／私钥格式做遮盖，**不是通用秘密检测器**。通知可能显示在锁屏上，应按需设置系统隐私选项或关闭通知。
+- 需要页面或 DSH PWA 保持连接。Android 可能挂起后台页面；**不支持关闭应用后的 Web Push**。
+- PWA 安装由 DSH 自身提供，本项目不注册重复的根 manifest。
+- 插件使用作用域为 `/plugin/notify-desk/` 的通知 Service Worker，不拦截请求、不缓存页面、不替换 DSH 根 worker。
+- 已显示的 worker 通知可以在点击时重新打开页面，这不意味着关闭页面后仍会收到新通知。
+- 操作系统通知权限、勿扰模式和浏览器策略可能影响显示；授权失败时会尝试页面内提示。
 
-## Validation
+## 项目结构
 
-Run `npm test` (or `node --test tests/*.test.mjs`) for worker-click, route, permission, mobile delivery, fallback and disposal tests. Real OS notification delivery requires an authorized browser/device and is not established by unit tests alone.
+| 文件 | 职责 |
+| --- | --- |
+| [index.js](index.js) | Host 入口、会话结果、通知事件流及报错自动继续 |
+| [client.js](client.js) | Client Slots、设置控件、统计弹层与通知显示 |
+| [auto-compaction.js](auto-compaction.js) | 定量压缩调度、原生运行中压缩及持久统计投影 |
+| [native-retry-settings.js](native-retry-settings.js) | 服务商请求级重试配置 |
+| [config-file-settings.js](config-file-settings.js) | 模型配置与凭据的导入／导出 |
+| [notification-content.js](notification-content.js) | 通知正文提取、裁剪及已知敏感格式遮盖 |
+| [sw.js](sw.js) | 系统通知显示与点击导航 |
+| [config.js](config.js) | 插件配置 schema |
+| [runtime-schema.js](runtime-schema.js) | 从插件依赖或 DSH 运行环境解析运行时库 |
+| [cordis.patch.yml](cordis.patch.yml) | 安装条目、默认配置与压缩后端策略 |
+| [package.json](package.json) | 包清单、Client 声明与测试命令 |
+
+Host 路由保留在 `/plugin/notify-desk/` 下，包括会话状态、SSE 事件流、原生重试和压缩配置等入口。敏感操作需要 owner 身份；匿名 worker 脚本不提供会话数据。入口可用性依赖当前 profile 提供的服务。
+
+## 开发与贡献
+
+欢迎提交 bug 报告、文档改进和聚焦的 Pull Request。报告问题时，请提供：
+
+1. DSH 版本、插件提交或版本，以及浏览器／设备信息。
+2. 复现步骤、配置作用范围及期望结果。
+3. 脱敏的错误或会话事件片段；不要公开完整会话、API key 或明文 YAML。
+
+本项目使用原生 JavaScript ESM，无独立构建步骤。测试命令由 [包清单](package.json) 提供：
+
+```sh
+npm test
+```
+
+直接运行测试需要相应的 DSH 运行时库可解析；在脱离 DSH 的开发环境中，不应假定 Node 自带这些依赖。仓库中的测试不能替代真实 DSH 运行、浏览器权限和操作系统通知验证。
+
+**验证状态**：已在 DSH `0.2.2-rc.5` 核对运行接口、插件加载和真实会话中的同轮压缩后继续。这些核验不等同于完整测试套件通过；不同 DSH 版本和设备上的兼容性仍需分别验证。
+
+## 许可证
+
+仓库目前尚未设置开源许可证。公开可读不等于已经授予使用、修改或分发许可；在维护者明确选择许可证前，请勿假定它按 MIT、Apache-2.0 或其他许可发布。
