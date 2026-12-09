@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'verify/**', 'verification/**', 'fix/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  official-dsh-x86:
+    name: Official DSH / Linux x86_64 / Node 24
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.2'
+      - name: Install official DSH and pnpm without approving dependency builds
+        run: npm install --global --ignore-scripts @deepseek-ai/dsh@0.2.2-rc.5 pnpm@10.24.0
+      - name: Locate the official CLI package
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "DSH_INSTALL_DIR=$(npm root --global)/@deepseek-ai/dsh" >> "$GITHUB_ENV"
+          node --version
+          dsh --version
+          pnpm --version
+      - name: Run unit regression tests
+        run: npm test
+      - name: Install checkout in an isolated profile and exercise real Web APIs
+        env:
+          DSH_CLI: dsh
+          DSH_SMOKE_ARTIFACT_DIR: ${{ runner.temp }}/notify-desk-smoke-artifacts
+        run: node scripts/smoke-web.mjs
+      - name: Upload only redacted smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-dsh-x86-smoke
+          path: ${{ runner.temp }}/notify-desk-smoke-artifacts/
+          if-no-files-found: ignore
+          retention-days: 7

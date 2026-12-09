@@ -1,3 +1,5 @@
+import { requireOwner } from './web-auth.js'
+
 const PATH = '/plugin/notify-desk/native-retry'
 const PI = '@deepseek-ai/dsh-llm-pi-ai'
 const DIRECT = new Map([
@@ -148,10 +150,7 @@ export function applyNativeRetrySettings(ctx) {
     webCtx.effect(() => webCtx.webServer.register({
       kind: 'exact', path: PATH, auth: 'required',
       async handler(req, res, peer) {
-        if (peer?.principal?.kind !== 'owner') {
-          send(res, 403, { code: 'forbidden', message: 'Owner access required.' })
-          return
-        }
+        if (!requireOwner(ctx, req, res, peer)) return
         try {
           if (req.method === 'GET') send(res, 200, getNativeRetrySettings(ctx))
           else if (req.method === 'POST') {

@@ -68,3 +68,42 @@ test('a live SSE response stays open after GET completes and receives a finished
     await new Promise(resolve => server.close(resolve))
   }
 })
+
+for (const contract of ['admitted-peer', 'legacy-request-admission']) {
+  test(`SSE closes immediately when its owner Peer is revoked (${contract})`, { timeout: 4000 }, async () => {
+    const routes = new Map()
+    const cleanups = []
+    const peerLifetime = new AbortController()
+    const peer = { principal: { kind: 'owner' }, signal: peerLifetime.signal }
+    let admissions = 0
+    const effect = fn => { const stop = fn(); if (typeof stop === 'function') cleanups.push(stop) }
+    const ctx = {
+      on() {}, effect, agents: { get() {} },
+      get(name) { return name === 'connection' ? { admit(req) { assert(req.headers.host); admissions++; return { peer } } } : undefined },
+      inject(names, callback) {
+        if (names.length === 1 && names[0] === 'webServer') callback({ effect, webServer: { register(route) { routes.set(route.path, route); return () => {} } } })
+        return () => {}
+      },
+    }
+    apply(ctx, {})
+    const server = createServer((req, res) => routes.get('/plugin/notify-desk/events').handler(req, res,
+      contract === 'admitted-peer' ? peer : undefined))
+    const requestLifetime = new AbortController()
+    try {
+      await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/plugin/notify-desk/events`, { signal: requestLifetime.signal })
+      assert.equal(response.status, 200)
+      const reader = response.body.getReader()
+      const first = await reader.read()
+      assert.match(new TextDecoder().decode(first.value), /retry: 3000/)
+      assert.equal(admissions, contract === 'admitted-peer' ? 0 : 1)
+      peerLifetime.abort(Error('owner revoked'))
+      assert.equal((await reader.read()).done, true, 'Revoked owner must not retain a live notification stream')
+    } finally {
+      requestLifetime.abort()
+      for (const cleanup of cleanups.reverse()) cleanup()
+      server.closeAllConnections()
+      await new Promise(resolve => server.close(resolve))
+    }
+  })
+}
