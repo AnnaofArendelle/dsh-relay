@@ -8,6 +8,7 @@
  * as raw text, and never resolves credentials unless the caller asks for them.
  */
 
+import { requireOwner } from './web-auth.js'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 
@@ -336,10 +337,7 @@ export function applyConfigFileSettings(ctx) {
     webCtx.effect(() => webCtx.webServer.register({
       kind: 'exact', path: MODELS_PATH, auth: 'required',
       async handler(req, res, peer) {
-        if (peer?.principal?.kind !== 'owner') {
-          send(res, 403, { code: 'forbidden', message: 'Owner access required.' })
-          return
-        }
+        if (!requireOwner(ctx, req, res, peer)) return
         try {
           const url = new URL(String(req.url ?? '/'), 'http://dsh.invalid')
           if (req.method === 'GET') {

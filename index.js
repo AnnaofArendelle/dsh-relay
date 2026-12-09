@@ -14,6 +14,7 @@
  * limit, or the wall-clock timeout.
  */
 
+import { requireOwner } from './web-auth.js'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { notificationText, resultPreview, questionPreview } from './notification-content.js'
@@ -381,10 +382,7 @@ export function apply(ctx, config) {
   }, 'notify-desk: timers and notification streams')
 
   function stateHandler(req, res, peer) {
-    if (peer?.principal?.kind !== 'owner') {
-      sendJson(res, 403, { code: 'forbidden', message: 'owner access required' })
-      return
-    }
+    if (!requireOwner(ctx, req, res, peer)) return
     const url = new URL(String(req.url ?? '/'), 'http://dsh.invalid')
     if (req.method === 'GET') {
       const sessionId = url.searchParams.get('session')
@@ -440,10 +438,9 @@ export function apply(ctx, config) {
   }
 
   function eventsHandler(req, res, peer) {
-    if (peer?.principal?.kind !== 'owner') {
-      sendJson(res, 403, { code: 'forbidden', message: 'owner access required' })
-      return
-    }
+    let ownerPeer
+    if (!requireOwner(ctx, req, res, peer, admitted => { ownerPeer = admitted })) return
+    const ownerSignal = ownerPeer?.signal
     if (req.method !== 'GET') {
       res.setHeader('allow', 'GET')
       sendJson(res, 405, { code: 'method-not-allowed', message: 'use GET' })
@@ -463,6 +460,7 @@ export function apply(ctx, config) {
       close() {
         if (subscriber.closed) return
         subscriber.closed = true
+        ownerSignal?.removeEventListener('abort', subscriber.close)
         clearInterval(keepalive)
         subscribers.delete(subscriber)
         try {
@@ -481,6 +479,8 @@ export function apply(ctx, config) {
     }, 20_000)
     keepalive.unref?.()
     subscribers.add(subscriber)
+    ownerSignal?.addEventListener('abort', subscriber.close, { once: true })
+    if (ownerSignal?.aborted) subscriber.close()
     req.on('close', () => subscriber.close())
     res.on('close', () => subscriber.close())
   }

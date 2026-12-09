@@ -1,3 +1,4 @@
+import { requireOwner } from './web-auth.js'
 import { schemastery as z, zod, shipped } from './runtime-schema.js'
 
 // Public Host helper; never import implementation-private region selectors.
@@ -150,6 +151,7 @@ export function applyAutoCompaction(ctx, config, publish) {
     compaction = scoped.compaction
 
     const runUnsafe = async (agent, callerSignal, closingTurn) => {
+      callerSignal.throwIfAborted()
       if (disposed || !setting(config, 'autoCompactionEnabled', false) || !scopeMatches(config, agent) || pending.has(agent.id)) return
       const state = handle.stateOf(agent.session)
       if (!state) return
@@ -218,7 +220,9 @@ export function applyAutoCompaction(ctx, config, publish) {
     // the open turn; it compacts then lets the normal end commit, without making
     // up another turn. The projection avoids counting this covered turn twice.
     const stopStopping = scoped.on('agent/turn-stopping', async ({ agent, turn, signal }) => {
+      signal.throwIfAborted()
       await run(agent, signal, turn)
+      signal.throwIfAborted()
     })
     const stopDispose = scoped.on('agent/disposed', ({ agent }) => {
       attempted.delete(agent.id)
@@ -242,8 +246,8 @@ export function applyAutoCompaction(ctx, config, publish) {
     const stops = []
     stops.push(webCtx.webServer.register({
       kind: 'exact', path: ROUTES_PATH, auth: 'required',
-      handler(_req, res, peer) {
-        if (peer?.principal?.kind !== 'owner') { send(res, 403, { code: 'forbidden', message: 'Owner access required.' }); return }
+      handler(req, res, peer) {
+        if (!requireOwner(ctx, req, res, peer)) return
         try {
           const editor = ctx.get('configEditor')
           const configuration = typeof editor?.configuration === 'function' ? editor.configuration() : []
@@ -268,7 +272,7 @@ export function applyAutoCompaction(ctx, config, publish) {
     stops.push(webCtx.webServer.register({
       kind: 'exact', path: PATH, auth: 'required',
     async handler(req, res, peer) {
-      if (peer?.principal?.kind !== 'owner') { send(res, 403, { code: 'forbidden', message: 'Owner access required.' }); return }
+      if (!requireOwner(ctx, req, res, peer)) return
       if (req.method === 'GET') { send(res, 200, readSettings(config, compaction)); return }
       if (req.method !== 'POST') { res.setHeader('allow', 'GET, POST'); send(res, 405, { code: 'method-not-allowed', message: 'Use GET or POST.' }); return }
       try {

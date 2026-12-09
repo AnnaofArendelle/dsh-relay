@@ -170,10 +170,13 @@ git clone https://github.com/AnnaofArendelle/dsh-relay.git /path/to/dsh-relay
 | [sw.js](sw.js) | 系统通知显示与点击导航 |
 | [config.js](config.js) | 插件配置 schema |
 | [runtime-schema.js](runtime-schema.js) | 从插件依赖或 DSH 运行环境解析运行时库 |
+| [web-auth.js](web-auth.js) | 新旧 Web 路由接口的 owner 鉴权适配 |
 | [cordis.patch.yml](cordis.patch.yml) | 安装条目、默认配置与压缩后端策略 |
 | [package.json](package.json) | 包清单、Client 声明与测试命令 |
 
 Host 路由保留在 `/plugin/notify-desk/` 下，包括会话状态、SSE 事件流、原生重试和压缩配置等入口。敏感操作需要 owner 身份；匿名 worker 脚本不提供会话数据。入口可用性依赖当前 profile 提供的服务。
+
+自 `1.6.2` 起，[统一鉴权适配](web-auth.js)兼容两种 DSH 路由接口：新版提供已认证 Peer，官方发布版仅提供请求与响应时则显式调用 `connection.admit(req)`。认证失败、非 owner 和不受信任的 Origin 仍会被拒绝，缺少认证服务时按不可用处理；不会把 `browserPeer` 当作网络请求身份。
 
 ## 开发与贡献
 
@@ -191,7 +194,19 @@ npm test
 
 直接运行测试需要相应的 DSH 运行时库可解析；在脱离 DSH 的开发环境中，不应假定 Node 自带这些依赖。仓库中的测试不能替代真实 DSH 运行、浏览器权限和操作系统通知验证。
 
-**验证状态**：已在 DSH `0.2.2-rc.5` 核对运行接口、插件加载和真实会话中的同轮压缩后继续。这些核验不等同于完整测试套件通过；不同 DSH 版本和设备上的兼容性仍需分别验证。
+**真实接口检查**：安装好 DSH 与 pnpm 后运行：
+
+```sh
+npm run test:integration
+# 如果 dsh 不在 PATH 中：
+DSH_CLI=/path/to/dsh npm run test:integration
+```
+
+[检查脚本](scripts/smoke-web.mjs)会创建独立临时 `DSH_HOME`，使用正规插件安装命令加载当前 checkout，再启动真实 Web 服务。它检查登录、通知状态读写／恢复、SSE、压缩设置保存／恢复、其他设置接口、匿名拒绝、不受信任 Origin 拒绝及 worker，随后停止服务并清理临时 profile。脱敏结果会输出到独立目录；可用 `DSH_SMOKE_ARTIFACT_DIR` 指定位置。不会继承模型密钥或当前会话配置。
+
+[GitHub Actions CI](.github/workflows/ci.yml)在 Linux x86-64、Node `24.22.2` 和官方 npm DSH `0.2.2-rc.5` 上运行回归测试及真实接口检查，仅保存脱敏证据。
+
+**验证状态**：`1.6.2` 已分别在官方 npm DSH 的 x86-64 环境与本机 s390x 安装上通过回归测试及真实 Web 接口检查。该结果不等同于真实模型摘要、系统通知或所有浏览器行为已完成端到端验证；其他 DSH 版本和设备仍需分别核验。
 
 ## 许可证
 
