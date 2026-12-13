@@ -110,7 +110,8 @@ test('settings start empty and never expose the stored password', async () => {
   const view = await call(settings(f), { method: 'GET', url: '/plugin/notify-desk/webdav/settings', headers: {} })
   assert.equal(view.statusCode, 200)
   assert.deepEqual(view.body, {
-    url: '', username: '', directory: '', filename: 'dsh-models.yaml', lastBackup: '', credentialStored: false,
+    url: '', username: '', directory: '', filename: 'dsh-models.yaml', lastBackup: '',
+    lastBackupAt: '', lastRestoreAt: '', credentialStored: false,
   })
 })
 
@@ -192,6 +193,8 @@ test('backup uploads the masked YAML with basic auth and records the concrete fi
     assert.equal(done.body.filename, 'dsh-models.yaml')
     assert.equal(done.body.path, `${dav.url}/dsh-models.yaml`)
     assert.equal(f.state.webdavLastBackup, 'dsh-models.yaml')
+    assert.match(f.state.webdavLastBackupAt, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+    assert.equal(done.body.backedUpAt, f.state.webdavLastBackupAt)
     // Masked: the generated document matches the plain view and carries no key.
     const expected = (await getModelsYaml(f.ctx)).yaml
     assert.equal(done.body.bytes, Buffer.byteLength(expected))
@@ -267,6 +270,7 @@ test('restore returns the remote document for review and maps misses and oversiz
     assert.equal(pulled.body.yaml, document)
     assert.equal(pulled.body.filename, 'dsh-models.yaml')
     assert.equal(pulled.body.lastModified, 'Sun, 13 Dec 2026 06:00:00 GMT')
+    assert.match(f.state.webdavLastRestoreAt, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
 
     const miss = await call(restoreRoute(f), { method: 'GET', url: '/?filename=missing.yaml', headers: {} })
     assert.equal(miss.statusCode, 404)

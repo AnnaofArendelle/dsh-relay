@@ -166,8 +166,23 @@ function settingsView(config, hasCredential) {
     directory: String(setting(config, 'webdavDirectory', '') ?? ''),
     filename: String(setting(config, 'webdavFilename', DEFAULT_FILENAME) ?? ''),
     lastBackup: String(setting(config, 'webdavLastBackup', '') ?? ''),
+    lastBackupAt: String(setting(config, 'webdavLastBackupAt', '') ?? ''),
+    lastRestoreAt: String(setting(config, 'webdavLastRestoreAt', '') ?? ''),
     credentialStored: hasCredential === true,
   }
+}
+
+/** Reference timestamp shown to the user, in the Host's local time. */
+function displayTime(now = new Date()) {
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+}
+
+/** Persist volatile bookkeeping fields through the configuration editor. */
+async function recordBookkeeping(ctx, updates) {
+  try {
+    const entry = ctx.fiber?.entry
+    if (entry) await editorOf(ctx).edit(entry, current => ({ ...current, ...updates }))
+  } catch { /* A failed bookkeeping write must not fail the completed transfer. */ }
 }
 
 async function saveSettings(ctx, config, body) {
@@ -244,12 +259,11 @@ async function backup(ctx, config, body) {
   if (response.status === 401) fail(401, 'webdav-authfailed', 'The WebDAV server rejected the account or password.')
   if (!response.ok) fail(502, 'webdav-error', `The WebDAV server rejected the upload (${response.status}).`)
   const resolved = decodeURIComponent(filename)
-  try {
-    const entry = ctx.fiber?.entry
-    if (entry) await editorOf(ctx).edit(entry, current => ({ ...current, webdavLastBackup: resolved }))
-  } catch { /* A failed bookkeeping write must not fail the completed upload. */ }
+  const now = new Date()
+  await recordBookkeeping(ctx, { webdavLastBackup: resolved, webdavLastBackupAt: displayTime(now) })
   return {
     ok: true, filename: resolved, bytes: Buffer.byteLength(document), credentials: includeCredentials,
+    backedUpAt: displayTime(now),
     path: buildTarget(endpoint, directory, filename).toString(),
   }
 }
@@ -271,6 +285,7 @@ async function restore(ctx, config, overrideFilename) {
   const document = await response.text()
   if (document.length > BODY_LIMIT) fail(413, 'payload-too-large', 'The remote file exceeds the transfer limit.')
   if (document.trim() === '') fail(409, 'empty-document', 'The remote file is empty.')
+  await recordBookkeeping(ctx, { webdavLastRestoreAt: displayTime() })
   return {
     yaml: document, bytes: Buffer.byteLength(document),
     filename: decodeURIComponent(filename), lastModified: response.headers.get('last-modified') ?? undefined,
