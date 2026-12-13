@@ -18,4 +18,6 @@ export const Config = z.object({
   webdavDirectory: z.string().default('').volatile(),
   webdavFilename: z.string().default('dsh-models.yaml').volatile(),
   webdavLastBackup: z.string().default('').volatile(),
+  webdavLastBackupAt: z.string().default('').volatile(),
+  webdavLastRestoreAt: z.string().default('').volatile(),
 })

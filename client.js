@@ -116,7 +116,8 @@ window.__ModuleLoader__.load({
       'webdav.needUrl': 'Fill in the WebDAV server address first.',
       'webdav.restoreDone': 'Pulled {bytes} bytes ({filename}). Review the text, then click Apply YAML.',
       'webdav.restoreConfirm': 'The editor holds unsaved changes; pulling replaces them. Continue?',
-      'webdav.lastBackup': 'Last backup: {filename}',
+      'webdav.lastBackup': 'Last backup: {filename} · {time}',
+      'webdav.lastRestore': 'Last pull: {time}',
       'webdav.failed': 'WebDAV operation failed: {message}',
 
       'system.insecure': 'A trusted HTTPS connection is required. Resolve certificate warnings before installing or enabling system notifications.',
@@ -239,7 +240,8 @@ window.__ModuleLoader__.load({
       'webdav.needUrl': '请先填写 WebDAV 服务器地址。',
       'webdav.restoreDone': '已拉取 {bytes} 字节（{filename}）。请审阅文本后点“应用 YAML”。',
       'webdav.restoreConfirm': '编辑框有未保存修改，拉取将覆盖它们。继续？',
-      'webdav.lastBackup': '最近备份：{filename}',
+      'webdav.lastBackup': '最近备份：{filename} · {time}',
+      'webdav.lastRestore': '最近拉取：{time}',
       'webdav.failed': 'WebDAV 操作失败：{message}',
 
       'system.insecure': '需要受信任的 HTTPS 连接。请先解决证书警告，再安装应用或启用系统通知。',
@@ -1561,7 +1563,10 @@ window.__ModuleLoader__.load({
             field('directory', 'webdav.directory', { placeholder: 'dsh-backup', spellCheck: false }),
             field('filename', 'webdav.filename', { spellCheck: false }),
             settings?.lastBackup !== '' && settings?.lastBackup !== undefined
-              ? h('p', { className: 'dsh-nd-settings-description' }, t('webdav.lastBackup', { filename: settings.lastBackup }))
+              ? h('p', { className: 'dsh-nd-settings-description' }, t('webdav.lastBackup', { filename: settings.lastBackup, time: settings.lastBackupAt }))
+              : null,
+            settings?.lastRestoreAt !== '' && settings?.lastRestoreAt !== undefined
+              ? h('p', { className: 'dsh-nd-settings-description' }, t('webdav.lastRestore', { time: settings.lastRestoreAt }))
               : null,
             showSecrets ? null : h('p', { className: 'dsh-nd-settings-warning' }, t('my.hidden')),
             h('p', { className: 'dsh-nd-settings-warning' }, t('webdav.warning')),

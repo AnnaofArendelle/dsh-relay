@@ -1,228 +1,219 @@
-# DSH Relay
+<p align="center">
+  <img src="icon.svg" width="96" alt="DSH Relay">
+</p>
 
-**面向 DeepSeek Harness 的会话运行与配置工具集。**
+<h1 align="center">DSH Relay</h1>
 
-Session utilities for DeepSeek Harness: notifications, request retries, automatic continuation, scheduled context compaction, and model configuration management.
+<p align="center">
+  <strong>Session utilities for DeepSeek Harness</strong><br>
+  Notifications · automatic continuation · native request retries · scheduled context compaction · model configuration management
+</p>
 
-本项目以一个可安装的 DSH 插件包，为长时间运行的 Agent 任务提供状态通知、失败处理、上下文维护和模型配置入口。它从通知插件发展而来，但功能已经不再局限于通知。
+<p align="center">
+  <a href="https://github.com/AnnaofArendelle/dsh-relay/actions/workflows/ci.yml"><img src="https://github.com/AnnaofArendelle/dsh-relay/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/AnnaofArendelle/dsh-relay/releases"><img src="https://img.shields.io/github/package-json/v/AnnaofArendelle/dsh-relay?label=version" alt="version"></a>
+  <img src="https://img.shields.io/badge/DSH-0.2.2--rc.5-blue" alt="DSH 0.2.2-rc.5">
+</p>
 
-> **命名与兼容性**：仓库名为 `dsh-relay`。为保持现有安装兼容，内部包名 `@local/notify-desk`、插件 ID `notify-desk`、路由前缀 `/plugin/notify-desk/` 保持不变，界面中的插件名称自 `1.6.1` 起统一为 **DSH Relay**。
+<p align="center">
+  English · <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-## 功能概览
+**DSH Relay** is an installable plugin bundle for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) that keeps long-running Agent tasks under control: it raises notifications when sessions finish or need input, retries failed model requests, continues failed turns, compacts context on a schedule you define, and manages model configuration — including WebDAV backup.
 
-| 能力 | 作用 | 入口 |
-| --- | --- | --- |
-| 会话通知 | 在主会话完成、失败、停止或需要输入时提醒，并链接回对应会话 | 模型菜单 → 完成后通知 |
-| 交互提醒 | 提问打开时显示问题及选项，不代替用户回答 | 与会话通知共用开关 |
-| 报错自动继续 | 符合条件的失败后追加一次续跑轮次，受次数和时间限制 | 模型菜单 → 报错自动重试 |
-| 原生请求重试 | 按服务商配置 DSH 的请求级重试策略，并持久保存 | 设置 → 模型 → 模型请求重试次数 |
-| 定量上下文压缩 | 按步数或轮数，在当前 Agent 运行中等待原生压缩完成 | 设置 → 模型 → 自动压缩 |
-| 压缩统计 | 查看上次成功压缩后的步数、轮数、成功次数和失败状态 | 输入框底栏 → 图标与步数 |
-| 模型配置 YAML | 查看、复制和应用服务商配置；可选择显示明文密钥 | 设置 → 模型 → YAML 模式 |
-| WebDAV 备份 | 把 YAML 配置备份到自己的 WebDAV 服务器，或拉取回来审阅后应用 | YAML 模式 → WebDAV 备份 |
+> **Naming note**: the repository is `dsh-relay`. For compatibility with existing installs, the internal package name `@local/notify-desk`, the plugin id `notify-desk`, and the route prefix `/plugin/notify-desk/` are unchanged.
 
-### 三种机制的区别
+## Table of Contents
 
-- **原生请求重试**：重试一次失败的模型请求，不创建新的聊天轮次。
-- **报错自动继续**：当前轮次失败后，由插件追加续跑消息，开始新轮次。
-- **上下文压缩**：在原轮次的安全边界等待压缩，随后沿原 Agent 执行循环继续；不会取消当前轮次，也不会发送插件续跑消息。
+- [Features](#features)
+- [Quick Start](#quick-start)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Configuration](#configuration)
+- [Privacy and Limits](#privacy-and-limits)
+- [FAQ](#faq)
+- [Project Structure](#project-structure)
+- [Contributing](#contributing)
+- [License](#license)
 
-它们解决不同问题，配置互相独立。用户点击停止后，自动继续不会替用户重新启动任务。
+## Features
 
-## 安装
+- 🔔 **Session notifications** — get notified when a root session finishes, fails, stops, or needs input; click to jump back.
+- 🔁 **Auto-retry on error** — queue a bounded follow-up turn after eligible failures (off by default).
+- 🚦 **Native request retries** — configure each provider's DSH request-level retry policy, persisted across restarts.
+- 🗜️ **Scheduled context compaction** — compact at a step or turn threshold, inside the running Agent, without canceling the turn.
+- 📊 **Compaction statistics** — a pill in the composer dock shows steps/turns since the last successful compaction.
+- 📦 **Model configuration YAML** — view, copy, and apply provider configuration as one YAML block.
+- ☁️ **WebDAV backup** — back the YAML up to your own WebDAV server and pull it back for review.
 
-### 环境与兼容性
+### Three mechanisms, three different jobs
 
-- 使用 DSH Web GUI，并让 **DSH 服务端**能够访问 GitHub。
-- 当前开发与运行核对的版本是 **DSH `0.2.2-rc.5`**。其他版本尚未验证。
-- 这是原生 DSH 插件包，不是独立 Web 应用；JavaScript 源码无需单独构建。
-- 包未声明 `engines.dsh` 或 DSH peer dependency 版本限制。**允许安装不代表兼容已得到验证**；插件依赖 DSH 提供的运行时库、服务及 Client Slots。
-- 系统通知需要受信任的 HTTPS，或浏览器允许的本地回环环境，以及浏览器和系统授权。
+- **Native request retries** retry a failed model request — no new chat turn.
+- **Auto-retry on error** starts a new turn with a plugin-added follow-up message.
+- **Scheduled compaction** waits at a safe boundary inside the original turn, compacts, and lets the same Agent loop continue — no cancellation, no synthetic messages.
 
-### 从 Web GUI 安装
+## Quick Start
 
-1. 打开 **插件 → 添加插件**。
-2. 输入仓库地址：
+1. In DSH, open **Plugins → Add plugin** and paste:
 
    ```text
    https://github.com/AnnaofArendelle/dsh-relay.git
    ```
 
-3. 审阅源码并安装，在需要时启用 **DSH Relay**。旧版本可能仍显示 **Notify desk / 通知台**。
-4. 按安装结果执行重启要求；如果控件未出现，刷新原 DSH 页面。
-5. 在 **模型菜单 → 完成后通知** 中授权系统通知，并发送测试通知。
+2. Review and install; enable **DSH Relay** if offered.
+3. Open the composer's model menu → **Notify when done**, grant notifications, and send a test notification.
 
-安装与配置作用于当前 DSH profile。公开仓库的安装不需要 GitHub token；切换 npm registry 不能替代 GitHub 网络连通性。
+Full options and configuration live in [Installation](#installation) and [Configuration](#configuration). CLI and local-directory installs are described there too.
 
-### 命令行安装
+## Installation
 
-在运行 DSH 的机器上，选择服务 Web GUI 的 profile：
+### Requirements
+
+- A DSH Web GUI whose **server** can reach GitHub. The public repository needs no token.
+- Developed and verified against **DSH `0.2.2-rc.5`**; other versions are unverified. The bundle declares no `engines.dsh` range — **being installable is not a compatibility guarantee**.
+- System notifications need trusted HTTPS (or loopback) plus browser and OS permission.
+- Plain JavaScript ESM: no build step, no npm publishing.
+
+### Web GUI
+
+1. **Plugins → Add plugin** and enter the repository URL above.
+2. Review the source, install, and enable **DSH Relay** (older releases may show *Notify desk / 通知台*).
+3. Follow any restart notice; otherwise refresh the page if controls are missing.
+4. In the model menu → **Notify when done**, allow system notifications and send a test one.
+
+### CLI
+
+On the machine running DSH, for the profile that serves the Web GUI (usually `web`):
 
 ```sh
 dsh plugin --profile web add https://github.com/AnnaofArendelle/dsh-relay.git
 ```
 
-如果 `dsh` 不在 PATH 中，使用该安装的正常启动器并传入相同参数。是否需要重启，以命令结果为准。
+### Local directory
 
-### 本地链接安装
-
-在 **DSH 服务端**克隆仓库：
+Clone on the **DSH server**, then add the absolute server-side path in **Add plugin**:
 
 ```sh
 git clone https://github.com/AnnaofArendelle/dsh-relay.git /path/to/dsh-relay
 ```
 
-随后在“添加插件”中输入这个目录的绝对服务端路径。链接安装期间必须保留该目录；浏览器所在手机或电脑上的路径，不等于远程 DSH 服务端的路径。
+Keep the directory in place while the linked plugin is installed. Installation and configuration affect the current DSH profile.
 
-## 使用指南
+## Usage
 
-### 会话通知与自动继续
+### Session notifications and auto-continuation
 
-模型菜单中的两项控制分别管理当前会话的通知和报错自动继续。默认通知开启，自动继续关闭。
+Both switches live in the composer's model menu. Defaults: notifications **on**, auto-continue **off**. Completion notifications carry the final reply preview; interactive questions notify immediately with the question and option labels (never an answer). Clicking a notification returns to that session; the panel shows **Automatic notifications: connected** when the server stream is open. Session switches live in Host memory — new sessions start from the configured defaults, and a restart restores them. Auto-continuation ends on completion, input, a human stop, the retry limit, or the timeout. Subagent sessions neither notify nor auto-retry; their parent owns the outcome.
 
-- 完成通知包含最终回复正文预览；交互提醒包含问题及选项文字。
-- 点击通知返回对应会话。插件不会提交问题答案。
-- 通知设置面板中的 **自动通知：已连接** 表示服务端事件流已连接。
-- “发送测试通知”只检查当前设备的显示能力，不证明真实任务事件流可用。
-- 会话开关保存在运行中的 Host 内存中；新会话采用默认值，Host 重启后恢复默认值。
-- 自动继续会在正常完成、等待输入、用户停止、重试次数耗尽或超过时间限制时终止。
-- 子智能体会话不独立发送通知或执行报错自动继续，由主会话处理结果。
+### Scheduled context compaction
 
-### 定量上下文压缩
+Enable it in **Settings → Models**, then choose the unit, threshold, and scope.
 
-在 **设置 → 模型** 中启用定量自动压缩，选择单位、阈值与作用范围，然后保存。
+- **Steps** awaits native `compactRegion` before the next model step, inside the same open turn; a final step is handled by the awaited `agent/turn-stopping` hook.
+- **Turns** checks the closing turn in that hook and compacts before the normal end commits — no manufactured turn, no double counting.
+- **Failure handling**: with no safe history prefix or a failed summary, the existing history is kept and the run continues; the same boundary is never retried twice.
+- **Scope only gates triggering.** The counters cover the whole session since the last successful compaction — they are not per-provider counters. Counts reset only after a successful compaction (manual or automatic).
 
-- **步数模式**：达到已完成步骤的阈值后，在下一模型步骤前等待原生 `compactRegion` 完成。
-- **轮数模式**：在正常轮次收尾时检查阈值，并在轮次结束提交前压缩。
-- **最后一步**：没有下一次模型步骤时，使用 DSH 的可等待收尾钩子处理；任务本已完成就正常结束，不人为创建新轮次。
-- **失败处理**：没有安全历史选区、摘要未缩短原文或生成失败时，保留原历史并继续运行；不会因为定量压缩失败而主动停止 Agent。
-- **重试时机**：同一边界不会重复尝试；后续有新工作或相关策略变化时才重新检查。
-- **计数**：来自持久会话日志，只有成功压缩才清零。失败不清零；收尾压缩已经覆盖的轮次不会重复计入。
+> **Native policy trade-off**: the install patch enables `dsh-compaction-basic` with `auto: false`, so the scheduled thresholds stay authoritative. Since 1.7.0 the plugin re-adds step-pressure fallback (non-matching routes) and context-overflow recovery (all routes); only the native model-switch pre-check remains unavailable — a failed switch self-heals through overflow recovery. Switching the schedule off does not undo the patch. Review [cordis.patch.yml](cordis.patch.yml) before adopting this policy.
 
-**作用范围只限制触发路由。** 计数表示整个会话自上次成功压缩后的工作量，不是单独为每个服务商或模型建立的计数器。指定服务商后，切换到其他服务商不会触发这项定量计划。
+### Native model request retries
 
-> **原生自动策略的取舍**：当前安装补丁启用 `dsh-compaction-basic`，同时设置其 `auto: false`，使匹配路由的定量计划不被压力阈值提前触发。自 `1.7.0` 起，插件为**所有路由**补回了两类原生监听：未匹配路由的步间压力压缩，以及服务商确认上下文溢出后的恢复压缩（失败码 `CONTEXT_WINDOW_EXCEEDED`，默认一次额外尝试，空闲或成功回复后重置）——它是请求失败后的抢救网，不会抢调度阈值的触发权。仍不可用的只有原生**模型切换预检**：切换到更小窗口模型时可能先失败一次请求，再由溢出恢复自动压缩重试。即使关闭定量开关，该安装补丁仍存在。请在采用本策略前审阅 [安装补丁](cordis.patch.yml)；本项目不保证修复所有上下文溢出。
+In **Settings → Models → Model request retries**, pick a provider, then **Limited** (a positive whole number) or **Unlimited**, and save. Counts are extra attempts after the initial request. Finite mode edits `retryPolicy.maxRetries`, preserving eligible codes and backoff; unlimited uses DSH's `always` mode, which retries **every** failure — including invalid credentials — until success or cancellation. Settings persist in the profile; in-flight requests may keep their captured policy. Supported: recognized pi-ai, DeepSeek API key, and DeepSeek account configurations; expression-based configs are never rewritten.
 
-压缩期间需要可用的 DSH 压缩服务、摘要模型路由及其凭据。底栏图标仅展示统计；点击后可查看详情。实际显示效果取决于 DSH 和浏览器版本。
+**Unlimited retries can incur sustained request charges.** It is not a fault-repair mechanism.
 
-### 原生模型请求重试
+### Model configuration YAML and WebDAV backup
 
-在 **设置 → 模型 → 模型请求重试次数** 中选择服务商、有限次数或无限模式，然后保存。
+**Settings → Models → YAML mode** renders every configured provider as one YAML block:
 
-- 次数表示初次请求失败后的额外尝试次数。
-- 有限模式修改服务商的 `retryPolicy.maxRetries`，保留符合条件的错误码、退避和其他配置。
-- 无限模式使用 DSH 的 `always` 策略，永久性错误（例如错误凭据）也可能反复重试，直到成功或停止。
-- 配置持久保存在当前 profile；已经发出的请求可能继续使用此前捕获的策略。
-- 支持所识别的 pi-ai、DeepSeek API key 和 DeepSeek account 配置。表达式形式的配置不由该表单改写。
+- **Show keys in plaintext** reloads the block with resolved `apiKey` values; masked is the default and read-only.
+- **Apply YAML** stores pasted keys into DSH's credential store first, then writes the configuration via `configEditor`.
+- **Reload** re-reads the profile and discards unsaved text.
 
-**无限重试可能产生持续请求及费用。** 它不是故障修复机制，不建议在错误凭据或额度耗尽时开启。
+Inside YAML mode, the collapsible **WebDAV backup** section proxies your own WebDAV server through owner-authenticated Host routes (browsers cannot call WebDAV directly — no CORS headers):
 
-### 模型配置 YAML
+- **Backups always include plaintext API keys** (with a confirmation); the plaintext switch only controls whether the editor displays them.
+- File names support `{timestamp}` for dated snapshots; the last concrete file name is remembered as the default pull target.
+- **Pulls are never applied automatically** — text is staged in the editor for review; the existing Apply flow validates and stores keys properly.
+- Server address must be `https://` (loopback http allowed), inline `user:pass` URLs are refused, and the WebDAV password lives in DSH's credential store — never in configuration, never echoed back.
 
-**设置 → 模型 → YAML 模式**以一个文本区域提供当前服务商配置，包括模型和端点等信息。
+> **Careful with backups**: a plaintext backup means your API keys leave this machine and live on the WebDAV server. Check that server's trust and access control first, and never paste plaintext YAML into public issues or Git.
 
-- **显示明文密钥**：重新读取配置并填入解析后的 `apiKey`。关闭时内容遮盖且只读，避免将遮盖字符误写为密钥。
-- **应用 YAML**：提取粘贴的密钥写入 DSH 凭据存储，再通过配置编辑器保存配置。
-- **重新加载**：读取当前 profile，并丢弃未保存的文本。
+## Configuration
 
-#### WebDAV 备份与拉取
+Configuration lives under the profile's `notify-desk` entry; edit it through DSH's configuration surfaces. Do not copy server credentials into the repository.
 
-YAML 模式内折叠的 **WebDAV 备份** 区块把生成的配置备份到你自己的 WebDAV 服务器，或从服务器拉取。浏览器不直连 WebDAV——插件 Host 侧以 owner 鉴权路由代理（WebDAV 服务器不返回 CORS 头，浏览器直连会被拦截）。
-
-- **上传始终包含明文密钥**：备份的就是完整可恢复的配置（上传前有确认框）。「明文显示密钥」开关只切换编辑器里是否显示密钥，不影响上传内容。
-- **文件名支持 `{timestamp}` 占位符**（如 `dsh-models-{timestamp}.yaml`），每次备份生成独立快照；不含占位符则覆盖同名文件。最近一次备份的具体文件名会被记录，拉取时默认使用它。
-- **拉取永不自动应用**：内容只填入编辑框并标记为未保存，审阅后点「应用 YAML」走现有校验与逐条结果；拉取到含明文密钥的文档时会自动打开密钥显示，应用时密钥自动入凭据库。
-- 服务器地址强制 `https://`（仅 loopback 允许 http，供本机网关与测试）；URL 内嵌 `user:pass` 被拒绝，账号密码分开保存。
-- 密码保存在 DSH 凭据记录（`notify-desk/webdav`），不进配置文件，任何接口不回传；响应与上传体上限 512 KiB，出站 30 秒超时。
-- **已知限制**：自签名证书会被拒绝（需正规 CA 证书）；`MKCOL` 仅在目录缺失导致 409 时补建。
-
-> **谨慎备份**：含明文密钥的备份意味着密钥离开本机并存储在 WebDAV 服务器上；请确认该服务器的信任与访问控制。明文 YAML 不应粘贴到公开 issue 或提交到 Git。
-
-> **谨慎应用**：凭据写入和配置保存不是一个原子事务，部分失败可能留下已写入的凭据。提交前请备份配置并确认密钥引用，不要把失败响应理解为所有操作均已回滚。明文 YAML 可能包含敏感信息，不应粘贴到公开 issue 或提交到 Git。
-
-## 配置参考
-
-配置项位于 profile 的 `notify-desk` 条目中。通过 DSH 的配置入口修改，不要复制服务端凭据到仓库。
-
-| 配置项 | 默认值 | 含义 |
+| Key | Default | Meaning |
 | --- | --- | --- |
-| `notifyByDefault` | `true` | 新会话的通知默认状态 |
-| `autoContinueByDefault` | `false` | 新会话的报错自动继续默认状态 |
-| `maxAutoRetries` | `5` | 一次自动继续事件允许追加的轮次上限 |
-| `autoRetryTimeoutMinutes` | `20` | 一次自动继续事件的时间上限（分钟） |
-| `autoRetryDelayMs` | `1500` | 失败后追加续跑消息前的等待时间（毫秒） |
-| `autoCompactionEnabled` | `false` | 是否启用定量压缩 |
-| `autoCompactionUnit` | `steps` | `steps` 或 `turns` |
-| `autoCompactionInterval` | `20` | 正整数阈值 |
-| `autoCompactionScope` | `global` | `global`、`provider` 或 `model` |
-| `autoCompactionProvider` | 空字符串 | 指定作用范围的服务商标识 |
-| `autoCompactionModel` | 空字符串 | 精确模型范围中的模型标识 |
+| `notifyByDefault` | `true` | Notification state for new Sessions |
+| `autoContinueByDefault` | `false` | Auto-retry state for new Sessions |
+| `maxAutoRetries` | `5` | Follow-up turns per continuation episode |
+| `autoRetryTimeoutMinutes` | `20` | Wall-clock limit per continuation episode |
+| `autoRetryDelayMs` | `1500` | Delay before queueing a continuation |
+| `autoCompactionEnabled` | `false` | Scheduled compaction master switch |
+| `autoCompactionUnit` | `steps` | `steps` or `turns` |
+| `autoCompactionInterval` | `20` | Positive integer threshold |
+| `autoCompactionScope` | `global` | `global`, `provider`, or `model` |
+| `autoCompactionProvider` | `''` | Provider id for scoped schedules |
+| `autoCompactionModel` | `''` | Model id for exact-model scopes |
+| `webdavUrl` / `webdavUsername` / `webdavDirectory` / `webdavFilename` | see [webdav-settings.js](webdav-settings.js) | WebDAV target; the password is a credential record, never configuration |
 
-定量压缩配置通过 DSH 的配置编辑器持久保存，和内存中的会话通知／自动继续开关不同。路由下拉框目前存在已知的配置结构覆盖限制，不能将空列表视为 DSH 一定没有可用模型。
+Scheduled-compaction and WebDAV settings persist through DSH's configuration editor — unlike the in-memory session switches. The route picker has a known limitation with some configuration structures; an empty list does not prove DSH has no models.
 
-## 通知与隐私边界
+## Privacy and Limits
 
-- 正文预览最多 1,200 个 Unicode 字符；系统可能进一步折叠或截断。
-- 不发送思考过程、工具结果或用户已提交的答案。
-- 对可识别的 token／私钥格式做遮盖，**不是通用秘密检测器**。通知可能显示在锁屏上，应按需设置系统隐私选项或关闭通知。
-- 需要页面或 DSH PWA 保持连接。Android 可能挂起后台页面；**不支持关闭应用后的 Web Push**。
-- PWA 安装由 DSH 自身提供，本项目不注册重复的根 manifest。
-- 插件使用作用域为 `/plugin/notify-desk/` 的通知 Service Worker，不拦截请求、不缓存页面、不替换 DSH 根 worker。
-- 已显示的 worker 通知可以在点击时重新打开页面，这不意味着关闭页面后仍会收到新通知。
-- 操作系统通知权限、勿扰模式和浏览器策略可能影响显示；授权失败时会尝试页面内提示。
+- Previews are plain text capped at 1,200 Unicode characters; no reasoning, tool results, or submitted answers. Recognizable token/key formats are redacted — **this is not a general secret detector**. Lock-screen visibility is an OS concern.
+- Notifications need an open page or the DSH PWA; Android may suspend background pages. **No closed-app Web Push.** PWA installation is DSH's own.
+- The notification Service Worker is scoped to `/plugin/notify-desk/`; it never intercepts requests or caches pages.
+- Sensitive Host routes require owner authentication on both carrier contracts; the anonymous worker serves no session data.
 
-## 项目结构
+## FAQ
 
-| 文件 | 职责 |
+**Why does the plugin disable the compaction backend's automatic listeners?**
+So the scheduled step/turn thresholds stay the actual trigger — native pressure compaction would usually fire first and reset the counters. Since 1.7.0 the plugin re-adds pressure fallback and overflow recovery; see the [trade-off note](#scheduled-context-compaction).
+
+**Is the compaction counter per provider or model?**
+No. It counts the whole session since the last successful compaction. A scoped schedule only decides *where* triggering is allowed.
+
+**Do WebDAV backups include my API keys?**
+Yes — always, after an explicit confirmation, because that is what makes a backup restorable. The visibility switch only affects the editor. Restored documents are applied manually and keys land in DSH's credential store.
+
+**Which platforms are supported?**
+The regression suite and real Web API checks pass on Linux s390x (local installs) and Linux x86-64 (official npm DSH, CI, and Codespaces). Other DSH versions and platforms are unverified.
+
+**Is there closed-app Web Push?**
+No. See [Privacy and Limits](#privacy-and-limits).
+
+## Project Structure
+
+| File | Role |
 | --- | --- |
-| [index.js](index.js) | Host 入口、会话结果、通知事件流及报错自动继续 |
-| [client.js](client.js) | Client Slots、设置控件、统计弹层与通知显示 |
-| [auto-compaction.js](auto-compaction.js) | 定量压缩调度、原生运行中压缩及持久统计投影 |
-| [native-retry-settings.js](native-retry-settings.js) | 服务商请求级重试配置 |
-| [config-file-settings.js](config-file-settings.js) | 模型配置与凭据的导入／导出 |
-| [webdav-settings.js](webdav-settings.js) | YAML 配置的 WebDAV 备份／拉取代理 |
-| [notification-content.js](notification-content.js) | 通知正文提取、裁剪及已知敏感格式遮盖 |
-| [sw.js](sw.js) | 系统通知显示与点击导航 |
-| [config.js](config.js) | 插件配置 schema |
-| [runtime-schema.js](runtime-schema.js) | 从插件依赖或 DSH 运行环境解析运行时库 |
-| [web-auth.js](web-auth.js) | 新旧 Web 路由接口的 owner 鉴权适配 |
-| [cordis.patch.yml](cordis.patch.yml) | 安装条目、默认配置与压缩后端策略 |
-| [package.json](package.json) | 包清单、Client 声明与测试命令 |
+| [index.js](index.js) | Host entry: session outcomes, notification stream, auto-continuation |
+| [client.js](client.js) | Client slots, settings UI, statistics popover, notification display |
+| [auto-compaction.js](auto-compaction.js) | Scheduled compaction, in-turn native compaction, durable statistics projection |
+| [native-retry-settings.js](native-retry-settings.js) | Provider request-level retry configuration |
+| [config-file-settings.js](config-file-settings.js) | Model configuration and credential import/export |
+| [webdav-settings.js](webdav-settings.js) | WebDAV backup/restore proxy for the YAML view |
+| [notification-content.js](notification-content.js) | Notification text extraction, trimming, known-secret redaction |
+| [sw.js](sw.js) | System notification display and click navigation |
+| [web-auth.js](web-auth.js) | Owner authentication adapter for new and published Web route contracts |
+| [config.js](config.js) | Plugin configuration schema |
+| [runtime-schema.js](runtime-schema.js) | Runtime library resolution from plugin dependencies or the DSH installation |
+| [cordis.patch.yml](cordis.patch.yml) | Install entry, defaults, and compaction backend policy |
+| [package.json](package.json) | Manifest, client declaration, test scripts |
 
-Host 路由保留在 `/plugin/notify-desk/` 下，包括会话状态、SSE 事件流、原生重试、压缩配置和 WebDAV 备份等入口。敏感操作需要 owner 身份；匿名 worker 脚本不提供会话数据。入口可用性依赖当前 profile 提供的服务。
+## Contributing
 
-自 `1.6.2` 起，[统一鉴权适配](web-auth.js)兼容两种 DSH 路由接口：新版提供已认证 Peer，官方发布版仅提供请求与响应时则显式调用 `connection.admit(req)`。认证失败、非 owner 和不受信任的 Origin 仍会被拒绝，缺少认证服务时按不可用处理；不会把 `browserPeer` 当作网络请求身份。
+Bug reports, documentation improvements, and focused pull requests are welcome. When reporting, please include:
 
-## 开发与贡献
+1. DSH version, plugin commit, and browser/device information.
+2. Reproduction steps, schedule scope, and expected behavior.
+3. Redacted error or session-event snippets — never full sessions, API keys, or plaintext YAML.
 
-欢迎提交 bug 报告、文档改进和聚焦的 Pull Request。报告问题时，请提供：
+Tests run with `npm test`; `npm run test:integration` installs this checkout into an isolated temporary profile and exercises the real Web APIs (redacted evidence, no model credentials). The [CI workflow](.github/workflows/ci.yml) runs both on Linux x86-64 against the official npm DSH release.
 
-1. DSH 版本、插件提交或版本，以及浏览器／设备信息。
-2. 复现步骤、配置作用范围及期望结果。
-3. 脱敏的错误或会话事件片段；不要公开完整会话、API key 或明文 YAML。
+**Verification status**: 1.9.0 passes its regression suite and real Web API checks on Linux s390x, Linux x86-64 (official npm DSH), and CI. That is not end-to-end verification of real model summarization, OS notifications, or every browser behavior; other DSH versions and devices need separate verification.
 
-本项目使用原生 JavaScript ESM，无独立构建步骤。测试命令由 [包清单](package.json) 提供：
+## License
 
-```sh
-npm test
-```
-
-直接运行测试需要相应的 DSH 运行时库可解析；在脱离 DSH 的开发环境中，不应假定 Node 自带这些依赖。仓库中的测试不能替代真实 DSH 运行、浏览器权限和操作系统通知验证。
-
-**真实接口检查**：安装好 DSH 与 pnpm 后运行：
-
-```sh
-npm run test:integration
-# 如果 dsh 不在 PATH 中：
-DSH_CLI=/path/to/dsh npm run test:integration
-```
-
-[检查脚本](scripts/smoke-web.mjs)会创建独立临时 `DSH_HOME`，使用正规插件安装命令加载当前 checkout，再启动真实 Web 服务。它检查登录、通知状态读写／恢复、SSE、压缩设置保存／恢复、其他设置接口、匿名拒绝、不受信任 Origin 拒绝及 worker，随后停止服务并清理临时 profile。脱敏结果会输出到独立目录；可用 `DSH_SMOKE_ARTIFACT_DIR` 指定位置。不会继承模型密钥或当前会话配置。
-
-[GitHub Actions CI](.github/workflows/ci.yml)在 Linux x86-64、Node `24.22.2` 和官方 npm DSH `0.2.2-rc.5` 上运行回归测试及真实接口检查，仅保存脱敏证据。
-
-**验证状态**：`1.8.0` 的回归测试与真实 Web 接口检查分别在本机 s390x 安装、官方 npm DSH 的 x86-64 环境及 GitHub Actions CI 上通过。该结果不等同于真实模型摘要、系统通知或所有浏览器行为已完成端到端验证；其他 DSH 版本和设备仍需分别核验。
-
-## 许可证
-
-仓库目前尚未设置开源许可证。公开可读不等于已经授予使用、修改或分发许可；在维护者明确选择许可证前，请勿假定它按 MIT、Apache-2.0 或其他许可发布。
+No open-source license has been chosen yet. Public readability is not a license: do not assume MIT, Apache-2.0, or any other terms until the maintainer adds a LICENSE.
