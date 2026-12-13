@@ -114,6 +114,7 @@ window.__ModuleLoader__.load({
       'webdav.backupConfirm': 'Upload the configuration with plaintext API keys to the WebDAV server?',
       'webdav.backupDone': 'Backed up {bytes} bytes to {path}.',
       'webdav.restore': 'Pull from WebDAV',
+      'webdav.needUrl': 'Fill in the WebDAV server address first.',
       'webdav.restoreDone': 'Pulled {bytes} bytes ({filename}). Review the text, then click Apply YAML.',
       'webdav.restoreConfirm': 'The editor holds unsaved changes; pulling replaces them. Continue?',
       'webdav.lastBackup': 'Last backup: {filename}',
@@ -237,6 +238,7 @@ window.__ModuleLoader__.load({
       'webdav.backupConfirm': '把包含明文 API 密钥的配置上传到 WebDAV 服务器？',
       'webdav.backupDone': '已备份 {bytes} 字节到 {path}。',
       'webdav.restore': '从 WebDAV 拉取',
+      'webdav.needUrl': '请先填写 WebDAV 服务器地址。',
       'webdav.restoreDone': '已拉取 {bytes} 字节（{filename}）。请审阅文本后点“应用 YAML”。',
       'webdav.restoreConfirm': '编辑框有未保存修改，拉取将覆盖它们。继续？',
       'webdav.lastBackup': '最近备份：{filename}',
@@ -1442,9 +1444,12 @@ window.__ModuleLoader__.load({
 
       React.useEffect(() => { void load() }, [load])
 
-      const save = async () => {
-        if (pending || draft === null) return
-        setPending(true); setStatus(null)
+      // Persist the draft (and a newly typed password) so backup/restore work
+      // in one click. `silent` keeps the explicit "saved" line for the button.
+      const save = async (silent = false) => {
+        if (pending || draft === null) return false
+        setPending(true)
+        if (!silent) setStatus(null)
         try {
           const response = await fetch(WEBDAV_SETTINGS_URL, {
             method: 'POST', credentials: 'same-origin',
@@ -1464,13 +1469,29 @@ window.__ModuleLoader__.load({
             setPassword('')
           }
           await load()
-          setStatus({ key: 'webdav.saved' })
-        } catch (error) { setStatus({ key: 'webdav.failed', values: { message: messageOf(error) } }) }
-        finally { setPending(false) }
+          if (!silent) setStatus({ key: 'webdav.saved' })
+          return true
+        } catch (error) {
+          setStatus({ key: 'webdav.failed', values: { message: messageOf(error) } })
+          return false
+        } finally { setPending(false) }
+      }
+
+      // Only hit the settings route when the draft actually differs from the
+      // saved view or a password was typed.
+      const ensureSaved = async () => {
+        if (draft === null) return false
+        const changed = password !== ''
+          || ['url', 'username', 'directory', 'filename']
+            .some(key => (draft[key] ?? '').trim() !== String(settings?.[key] ?? ''))
+        if (!changed) return true
+        return save(true)
       }
 
       const backup = async () => {
-        if (pending || settings?.url === '') return
+        if (pending) return
+        if (draft === null || draft.url.trim() === '') { setStatus({ key: 'webdav.needUrl' }); return }
+        if (!await ensureSaved()) return
         if (showSecrets === true && !window.confirm(t('webdav.backupConfirm'))) return
         setPending(true); setStatus(null)
         try {
@@ -1489,6 +1510,8 @@ window.__ModuleLoader__.load({
 
       const restore = async () => {
         if (pending) return
+        if (draft === null || draft.url.trim() === '') { setStatus({ key: 'webdav.needUrl' }); return }
+        if (!await ensureSaved()) return
         if (dirty && !window.confirm(t('webdav.restoreConfirm'))) return
         setPending(true); setStatus(null)
         try {
@@ -1528,12 +1551,12 @@ window.__ModuleLoader__.load({
               : null,
             showSecrets ? h('p', { className: 'dsh-nd-settings-warning' }, t('webdav.warning')) : null,
             h('div', { className: 'dsh-nd-catalog-actions' },
-              h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending || disabled, onClick: save }, t('webdav.save')),
+              h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending || disabled, onClick: () => { void save() } }, t('webdav.save')),
               h('button', {
-                type: 'button', className: 'dsh-nd-action', disabled: pending || disabled || settings?.url === '',
+                type: 'button', className: 'dsh-nd-action', disabled: pending || disabled,
                 onClick: backup,
               }, t(showSecrets ? 'webdav.backupKeys' : 'webdav.backupMasked')),
-              h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending || disabled || settings?.url === '', onClick: restore }, t('webdav.restore')),
+              h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending || disabled, onClick: restore }, t('webdav.restore')),
             ),
           ),
         status !== null ? h('p', { role: 'status', 'aria-live': 'polite' }, t(status.key, status.values ?? {})) : null,
