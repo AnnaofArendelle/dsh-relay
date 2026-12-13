@@ -13,6 +13,7 @@
   <a href="https://github.com/AnnaofArendelle/dsh-relay/actions/workflows/ci.yml"><img src="https://github.com/AnnaofArendelle/dsh-relay/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/AnnaofArendelle/dsh-relay/releases"><img src="https://img.shields.io/github/package-json/v/AnnaofArendelle/dsh-relay?label=version" alt="version"></a>
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.5-blue" alt="DSH 0.2.2-rc.5">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue" alt="License: AGPL-3.0"></a>
 </p>
 
 <p align="center">
@@ -216,4 +217,4 @@ Tests run with `npm test`; `npm run test:integration` installs this checkout int
 
 ## License
 
-No open-source license has been chosen yet. Public readability is not a license: do not assume MIT, Apache-2.0, or any other terms until the maintainer adds a LICENSE.
+Released under the [GNU Affero General Public License v3.0](LICENSE). AGPL-3.0 is a strong copyleft license: if you modify DSH Relay and let users interact with it over a network, section 13 requires offering them the Corresponding Source of your version.
