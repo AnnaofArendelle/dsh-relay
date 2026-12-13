@@ -98,7 +98,7 @@ window.__ModuleLoader__.load({
       'my.empty': 'No model provider configuration is addressable in this profile.',
       'my.failed': 'YAML operation failed: {message}',
       'webdav.title': 'WebDAV backup',
-      'webdav.description': 'Back up the generated YAML to your own WebDAV server, or pull it back. Uploads follow the “Show keys in plaintext” switch: on uploads keys, off uploads a masked copy without them. Pulled text is only staged in the editor — review it, then click Apply YAML.',
+      'webdav.description': 'Back up the generated YAML — always including plaintext API keys — to your own WebDAV server, or pull it back. The “Show keys in plaintext” switch only controls whether the editor displays the keys; it never changes what is uploaded. Pulled text is only staged in the editor — review it, then click Apply YAML.',
       'webdav.url': 'Server address (https)',
       'webdav.username': 'User name',
       'webdav.password': 'Password (stored securely; leave blank to keep the saved one)',
@@ -108,9 +108,8 @@ window.__ModuleLoader__.load({
       'webdav.filename': 'File name ({timestamp} = snapshot time)',
       'webdav.save': 'Save settings',
       'webdav.saved': 'WebDAV settings saved.',
-      'webdav.backupKeys': 'Back up to WebDAV (with plaintext keys)',
-      'webdav.backupMasked': 'Back up to WebDAV (masked, no keys)',
-      'webdav.warning': 'This upload contains plaintext API keys; they will be stored on the WebDAV server.',
+      'webdav.backup': 'Back up to WebDAV',
+      'webdav.warning': 'Backups always include plaintext API keys; they will be stored on the WebDAV server.',
       'webdav.backupConfirm': 'Upload the configuration with plaintext API keys to the WebDAV server?',
       'webdav.backupDone': 'Backed up {bytes} bytes to {path}.',
       'webdav.restore': 'Pull from WebDAV',
@@ -222,7 +221,7 @@ window.__ModuleLoader__.load({
       'my.empty': '当前 profile 没有可编辑的模型提供商配置。',
       'my.failed': 'YAML 操作失败：{message}',
       'webdav.title': 'WebDAV 备份',
-      'webdav.description': '把生成的 YAML 备份到自己的 WebDAV 服务器，或从服务器拉取。上传跟随“明文显示密钥”开关：开=上传明文密钥版，关=上传不含密钥的遮盖版。拉取的内容只填入编辑框——请审阅后再点“应用 YAML”。',
+      'webdav.description': '把生成的 YAML（始终包含明文 API 密钥）备份到自己的 WebDAV 服务器，或从服务器拉取。“明文显示密钥”开关只切换编辑器里是否显示密钥，不影响上传内容。拉取的内容只填入编辑框——请审阅后再点“应用 YAML”。',
       'webdav.url': '服务器地址（https）',
       'webdav.username': '用户名',
       'webdav.password': '密码（安全保存；留空则保留已存密码）',
@@ -232,9 +231,8 @@ window.__ModuleLoader__.load({
       'webdav.filename': '文件名（{timestamp} = 快照时间）',
       'webdav.save': '保存设置',
       'webdav.saved': 'WebDAV 设置已保存。',
-      'webdav.backupKeys': '备份到 WebDAV（含明文密钥）',
-      'webdav.backupMasked': '备份到 WebDAV（遮盖，不含密钥）',
-      'webdav.warning': '本次上传包含明文 API 密钥，将存储到 WebDAV 服务器。',
+      'webdav.backup': '备份到 WebDAV',
+      'webdav.warning': '备份始终包含明文 API 密钥，将存储到 WebDAV 服务器。',
       'webdav.backupConfirm': '把包含明文 API 密钥的配置上传到 WebDAV 服务器？',
       'webdav.backupDone': '已备份 {bytes} 字节到 {path}。',
       'webdav.restore': '从 WebDAV 拉取',
@@ -1407,7 +1405,7 @@ window.__ModuleLoader__.load({
                   onChange: event => { setText(event.target.value); setDirty(true) },
                 }),
                 h('div', { className: 'dsh-nd-catalog-actions' },
-                  h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending || !showSecrets, onClick: apply }, t('my.apply')),
+                  h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending, onClick: apply }, t('my.apply')),
                   h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending, onClick: () => { void load(showSecrets) } }, t('my.reload')),
                 ),
                 h(WebdavPanel, {
@@ -1492,13 +1490,15 @@ window.__ModuleLoader__.load({
         if (pending) return
         if (draft === null || draft.url.trim() === '') { setStatus({ key: 'webdav.needUrl' }); return }
         if (!await ensureSaved()) return
-        if (showSecrets === true && !window.confirm(t('webdav.backupConfirm'))) return
+        if (!window.confirm(t('webdav.backupConfirm'))) return
         setPending(true); setStatus(null)
         try {
           const response = await fetch(WEBDAV_BACKUP_URL, {
             method: 'POST', credentials: 'same-origin',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ includeCredentials: showSecrets === true }),
+            // Backups always carry the plaintext keys; the visibility switch
+            // only controls whether the editor shows them.
+            body: JSON.stringify({ includeCredentials: true }),
           })
           const data = await response.json().catch(() => null)
           if (!response.ok) throw new Error(data?.message ?? `HTTP ${response.status}`)
@@ -1518,7 +1518,11 @@ window.__ModuleLoader__.load({
           const response = await fetch(WEBDAV_RESTORE_URL, { credentials: 'same-origin' })
           const data = await response.json().catch(() => null)
           if (!response.ok) throw new Error(data?.message ?? `HTTP ${response.status}`)
-          onRestore(typeof data?.yaml === 'string' ? data.yaml : '')
+          const pulled = typeof data?.yaml === 'string' ? data.yaml : ''
+          onRestore(pulled)
+          // A pulled document with plaintext keys needs the visible form, and
+          // applying it must include those keys; the switch is visibility-only.
+          if (/\bapiKey:\s*\S/.test(pulled)) setShowSecrets(true)
           setStatus({ key: 'webdav.restoreDone', values: { bytes: data?.bytes ?? 0, filename: data?.filename ?? '' } })
         } catch (error) { setStatus({ key: 'webdav.failed', values: { message: messageOf(error) } }) }
         finally { setPending(false) }
@@ -1549,13 +1553,11 @@ window.__ModuleLoader__.load({
             settings?.lastBackup !== '' && settings?.lastBackup !== undefined
               ? h('p', { className: 'dsh-nd-settings-description' }, t('webdav.lastBackup', { filename: settings.lastBackup }))
               : null,
-            showSecrets ? h('p', { className: 'dsh-nd-settings-warning' }, t('webdav.warning')) : null,
+            showSecrets ? null : h('p', { className: 'dsh-nd-settings-warning' }, t('my.hidden')),
+            h('p', { className: 'dsh-nd-settings-warning' }, t('webdav.warning')),
             h('div', { className: 'dsh-nd-catalog-actions' },
               h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending || disabled, onClick: () => { void save() } }, t('webdav.save')),
-              h('button', {
-                type: 'button', className: 'dsh-nd-action', disabled: pending || disabled,
-                onClick: backup,
-              }, t(showSecrets ? 'webdav.backupKeys' : 'webdav.backupMasked')),
+              h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending || disabled, onClick: backup }, t('webdav.backup')),
               h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending || disabled, onClick: restore }, t('webdav.restore')),
             ),
           ),
