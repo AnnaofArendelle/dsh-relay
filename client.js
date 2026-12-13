@@ -1452,7 +1452,11 @@ window.__ModuleLoader__.load({
           const response = await fetch(WEBDAV_SETTINGS_URL, {
             method: 'POST', credentials: 'same-origin',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(draft),
+            // The Host settings contract uses the config field names.
+            body: JSON.stringify({
+              webdavUrl: draft.url ?? '', webdavUsername: draft.username ?? '',
+              webdavDirectory: draft.directory ?? '', webdavFilename: draft.filename ?? '',
+            }),
           })
           const data = await response.json().catch(() => null)
           if (!response.ok) throw new Error(data?.message ?? `HTTP ${response.status}`)

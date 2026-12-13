@@ -172,10 +172,17 @@ function settingsView(config, hasCredential) {
 
 async function saveSettings(ctx, config, body) {
   if (!record(body)) fail(400, 'bad-request', 'Request body must be a JSON object.')
+  // Accept both the config keys and the shorter client form so a contract
+  // mismatch can never silently drop the whole save.
+  const aliases = { url: 'webdavUrl', username: 'webdavUsername', directory: 'webdavDirectory', filename: 'webdavFilename' }
+  const input = { ...body }
+  for (const [short, long] of Object.entries(aliases)) {
+    if (!Object.hasOwn(input, long) && Object.hasOwn(input, short)) input[long] = input[short]
+  }
   const updates = {}
   for (const key of ['webdavUrl', 'webdavUsername', 'webdavDirectory', 'webdavFilename']) {
-    if (!Object.hasOwn(body, key)) continue
-    const value = body[key]
+    if (!Object.hasOwn(input, key)) continue
+    const value = input[key]
     if (typeof value !== 'string') fail(400, 'bad-request', `${key} must be a string.`)
     if (value.length > 512) fail(400, 'bad-request', `${key} is too long.`)
     updates[key] = value.trim()
