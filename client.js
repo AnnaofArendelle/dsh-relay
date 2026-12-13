@@ -1410,7 +1410,14 @@ window.__ModuleLoader__.load({
                 ),
                 h(WebdavPanel, {
                   t, showSecrets, dirty, disabled: pending || loading,
-                  onRestore: document => { setText(document); setDirty(true) },
+                  // Staging a pulled document that carries plaintext keys
+                  // flips the visibility switch here, where it lives: the
+                  // keys must be shown and applied, never dropped.
+                  onRestore: document => {
+                    setText(document)
+                    setDirty(true)
+                    if (/\bapiKey:\s*\S/.test(document)) setShowSecrets(true)
+                  },
                 }),
               ),
         ),
@@ -1522,11 +1529,10 @@ window.__ModuleLoader__.load({
           const response = await fetch(WEBDAV_RESTORE_URL, { credentials: 'same-origin' })
           const data = await response.json().catch(() => null)
           if (!response.ok) throw new Error(data?.message ?? `HTTP ${response.status}`)
-          const pulled = typeof data?.yaml === 'string' ? data.yaml : ''
-          onRestore(pulled)
-          // A pulled document with plaintext keys needs the visible form, and
-          // applying it must include those keys; the switch is visibility-only.
-          if (/\bapiKey:\s*\S/.test(pulled)) setShowSecrets(true)
+          // onRestore stages the text in the owning panel, which also flips
+          // its plaintext switch when the document carries keys: the switch
+          // is visibility-only, and applying must include those keys.
+          onRestore(typeof data?.yaml === 'string' ? data.yaml : '')
           setStatus({ key: 'webdav.restoreDone', values: { bytes: data?.bytes ?? 0, filename: data?.filename ?? '' } })
         } catch (error) { setStatus({ key: 'webdav.failed', values: { message: messageOf(error) } }) }
         finally { setPending(false) }
