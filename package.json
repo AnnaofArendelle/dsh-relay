@@ -1,6 +1,7 @@
 {
   "name": "@local/notify-desk",
   "version": "1.9.0",
+  "license": "AGPL-3.0",
   "private": true,
   "type": "module",
   "description": "DSH Relay: session notifications, automatic continuation, native request retries, scheduled context compaction, and model configuration management for DeepSeek Harness",
@@ -30,7 +31,9 @@
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
+    "LICENSE",
     "README.md",
+    "README.zh-CN.md",
     "scripts/*.mjs",
     "tests/*.test.mjs"
   ],

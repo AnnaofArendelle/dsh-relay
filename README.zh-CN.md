@@ -13,6 +13,7 @@
   <a href="https://github.com/AnnaofArendelle/dsh-relay/actions/workflows/ci.yml"><img src="https://github.com/AnnaofArendelle/dsh-relay/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/AnnaofArendelle/dsh-relay/releases"><img src="https://img.shields.io/github/package-json/v/AnnaofArendelle/dsh-relay?label=version" alt="version"></a>
   <img src="https://img.shields.io/badge/DSH-0.2.2--rc.5-blue" alt="DSH 0.2.2-rc.5">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue" alt="License: AGPL-3.0"></a>
 </p>
 
 <p align="center">
@@ -216,4 +217,4 @@ YAML 模式内折叠的 **WebDAV 备份** 区块经由 owner 鉴权的 Host 路�
 
 ## 许可证
 
-尚未选择开源许可证。公开可读不等于授予许可：在维护者添加 LICENSE 前，请勿假定 MIT、Apache-2.0 或其他条款。
+本项目以 [GNU Affero General Public License v3.0](LICENSE) 发布。AGPL-3.0 是强互惠许可证：若你修改了 DSH Relay 并让用户通过网络与之交互，第 13 条要求向这些用户提供你所修改版本的对应源代码。

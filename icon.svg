@@ -1,6 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
-  <path d="M9.5 26L23.4 12.9" fill="none" stroke="#4a7fa5" stroke-width="2.6" stroke-linecap="round"/>
-  <path d="M19.6 13.5L23.4 12.9L22.6 16.7" fill="none" stroke="#4a7fa5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="9.5" cy="26" r="4.2" fill="#35617f"/>
-  <circle cx="26.5" cy="10" r="4.2" fill="#3f9e8a"/>
+  <defs>
+    <linearGradient id="dsh-relay-piece" x1="6" y1="12.5" x2="16" y2="23.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5b9bd5"/>
+      <stop offset="1" stop-color="#4a7fa5"/>
+    </linearGradient>
+  </defs>
+  <path d="M6 12.5H16V16C19.6 16, 19.6 20, 16 20V23.5H6Z" fill="url(#dsh-relay-piece)" stroke="url(#dsh-relay-piece)" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M20 12.5H30V23.5H20V20C23.6 20, 23.6 16, 20 16V12.5Z" fill="#3f9e8a" stroke="#3f9e8a" stroke-width="1.4" stroke-linejoin="round"/>
 </svg>
