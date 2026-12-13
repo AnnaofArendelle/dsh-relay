@@ -22,6 +22,11 @@ window.__ModuleLoader__.load({
     const STATE_URL = '/plugin/notify-desk/state'
     /** Provider-scoped YAML view used by the Models page. */
     const MODELS_YAML_URL = '/plugin/notify-desk/models-yaml'
+    /** Owner routes proxying the user's own WebDAV server for YAML backups. */
+    const WEBDAV_SETTINGS_URL = '/plugin/notify-desk/webdav/settings'
+    const WEBDAV_CREDENTIAL_URL = '/plugin/notify-desk/webdav/credential'
+    const WEBDAV_BACKUP_URL = '/plugin/notify-desk/webdav/backup'
+    const WEBDAV_RESTORE_URL = '/plugin/notify-desk/webdav/restore'
     /** Authenticated Host SSE route carrying final outcomes. */
     const EVENTS_URL = '/plugin/notify-desk/events'
     /** Root-menu pane key for the notification settings. */
@@ -92,6 +97,27 @@ window.__ModuleLoader__.load({
       'my.loading': 'Reading provider configuration…',
       'my.empty': 'No model provider configuration is addressable in this profile.',
       'my.failed': 'YAML operation failed: {message}',
+      'webdav.title': 'WebDAV backup',
+      'webdav.description': 'Back up the generated YAML to your own WebDAV server, or pull it back. Uploads follow the “Show keys in plaintext” switch: on uploads keys, off uploads a masked copy without them. Pulled text is only staged in the editor — review it, then click Apply YAML.',
+      'webdav.url': 'Server address (https)',
+      'webdav.username': 'User name',
+      'webdav.password': 'Password (stored securely; leave blank to keep the saved one)',
+      'webdav.credentialStored': 'A password is stored.',
+      'webdav.credentialEmpty': 'No password stored.',
+      'webdav.directory': 'Folder on the server (optional)',
+      'webdav.filename': 'File name ({timestamp} = snapshot time)',
+      'webdav.save': 'Save settings',
+      'webdav.saved': 'WebDAV settings saved.',
+      'webdav.backupKeys': 'Back up to WebDAV (with plaintext keys)',
+      'webdav.backupMasked': 'Back up to WebDAV (masked, no keys)',
+      'webdav.warning': 'This upload contains plaintext API keys; they will be stored on the WebDAV server.',
+      'webdav.backupConfirm': 'Upload the configuration with plaintext API keys to the WebDAV server?',
+      'webdav.backupDone': 'Backed up {bytes} bytes to {path}.',
+      'webdav.restore': 'Pull from WebDAV',
+      'webdav.restoreDone': 'Pulled {bytes} bytes ({filename}). Review the text, then click Apply YAML.',
+      'webdav.restoreConfirm': 'The editor holds unsaved changes; pulling replaces them. Continue?',
+      'webdav.lastBackup': 'Last backup: {filename}',
+      'webdav.failed': 'WebDAV operation failed: {message}',
 
       'system.insecure': 'A trusted HTTPS connection is required. Resolve certificate warnings before installing or enabling system notifications.',
       'system.limit': 'Keep a DSH page or app open and connected for task notifications. Android may suspend background apps; closing the app stops delivery. Installation does not enable Web Push.',
@@ -194,6 +220,27 @@ window.__ModuleLoader__.load({
       'my.loading': '正在读取提供商配置…',
       'my.empty': '当前 profile 没有可编辑的模型提供商配置。',
       'my.failed': 'YAML 操作失败：{message}',
+      'webdav.title': 'WebDAV 备份',
+      'webdav.description': '把生成的 YAML 备份到自己的 WebDAV 服务器，或从服务器拉取。上传跟随“明文显示密钥”开关：开=上传明文密钥版，关=上传不含密钥的遮盖版。拉取的内容只填入编辑框——请审阅后再点“应用 YAML”。',
+      'webdav.url': '服务器地址（https）',
+      'webdav.username': '用户名',
+      'webdav.password': '密码（安全保存；留空则保留已存密码）',
+      'webdav.credentialStored': '已保存密码。',
+      'webdav.credentialEmpty': '未保存密码。',
+      'webdav.directory': '服务器上的文件夹（可选）',
+      'webdav.filename': '文件名（{timestamp} = 快照时间）',
+      'webdav.save': '保存设置',
+      'webdav.saved': 'WebDAV 设置已保存。',
+      'webdav.backupKeys': '备份到 WebDAV（含明文密钥）',
+      'webdav.backupMasked': '备份到 WebDAV（遮盖，不含密钥）',
+      'webdav.warning': '本次上传包含明文 API 密钥，将存储到 WebDAV 服务器。',
+      'webdav.backupConfirm': '把包含明文 API 密钥的配置上传到 WebDAV 服务器？',
+      'webdav.backupDone': '已备份 {bytes} 字节到 {path}。',
+      'webdav.restore': '从 WebDAV 拉取',
+      'webdav.restoreDone': '已拉取 {bytes} 字节（{filename}）。请审阅文本后点“应用 YAML”。',
+      'webdav.restoreConfirm': '编辑框有未保存修改，拉取将覆盖它们。继续？',
+      'webdav.lastBackup': '最近备份：{filename}',
+      'webdav.failed': 'WebDAV 操作失败：{message}',
 
       'system.insecure': '需要受信任的 HTTPS 连接。请先解决证书警告，再安装应用或启用系统通知。',
       'system.limit': '任务通知需要保持 DSH 页面或应用打开并连接。Android 可能暂停后台应用；关闭应用后停止投递。安装应用不会自动启用 Web Push。',
@@ -391,6 +438,11 @@ window.__ModuleLoader__.load({
 .dsh-nd-auto-form { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .dsh-nd-auto-form input, .dsh-nd-auto-form select { box-sizing: border-box; width: min(100%, 320px); padding: 7px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit; }
 .dsh-nd-auto-form .dsh-nd-action { margin-left: 0; }
+.dsh-nd-webdav { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; }
+.dsh-nd-webdav summary { cursor: pointer; font-weight: 500; }
+.dsh-nd-webdav label { display: block; }
+.dsh-nd-webdav input { box-sizing: border-box; width: min(100%, 320px); padding: 7px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit; }
+.dsh-nd-webdav input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 .dsh-nd-stat-root { display: inline-flex; align-items: center; align-self: center; flex: 0 1 auto; min-width: 72px; max-width: 100%; vertical-align: middle; font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px); line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px)); }
 .dsh-nd-stat-pill { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; min-width: 0; max-width: 100%; margin: 0; padding: 1px 8px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-tertiary); font: inherit; font-variant-numeric: tabular-nums; line-height: inherit; text-align: start; white-space: nowrap; cursor: pointer; }
 .dsh-nd-stat-icon { width: 14px; height: 14px; flex: none; }
@@ -1356,8 +1408,134 @@ window.__ModuleLoader__.load({
                   h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending || !showSecrets, onClick: apply }, t('my.apply')),
                   h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending, onClick: () => { void load(showSecrets) } }, t('my.reload')),
                 ),
+                h(WebdavPanel, {
+                  t, showSecrets, dirty, disabled: pending || loading,
+                  onRestore: document => { setText(document); setDirty(true) },
+                }),
               ),
         ),
+        status !== null ? h('p', { role: 'status', 'aria-live': 'polite' }, t(status.key, status.values ?? {})) : null,
+      )
+    }
+
+    /**
+     * WebDAV backup/restore block inside the YAML panel. Uploads follow the
+     * plaintext switch; pulls only stage text for the panel's Apply button.
+     */
+    function WebdavPanel({ t, showSecrets, dirty, disabled, onRestore }) {
+      const [settings, setSettings] = React.useState(null)
+      const [draft, setDraft] = React.useState(null)
+      const [password, setPassword] = React.useState('')
+      const [pending, setPending] = React.useState(false)
+      const [status, setStatus] = React.useState(null)
+      const id = React.useId()
+
+      const load = React.useCallback(async () => {
+        try {
+          const response = await fetch(WEBDAV_SETTINGS_URL, { credentials: 'same-origin' })
+          const data = await response.json().catch(() => null)
+          if (!response.ok) throw new Error(data?.message ?? `HTTP ${response.status}`)
+          setSettings(data)
+          setDraft({ url: data.url ?? '', username: data.username ?? '', directory: data.directory ?? '', filename: data.filename ?? '' })
+        } catch (error) { setStatus({ key: 'webdav.failed', values: { message: messageOf(error) } }) }
+      }, [])
+
+      React.useEffect(() => { void load() }, [load])
+
+      const save = async () => {
+        if (pending || draft === null) return
+        setPending(true); setStatus(null)
+        try {
+          const response = await fetch(WEBDAV_SETTINGS_URL, {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(draft),
+          })
+          const data = await response.json().catch(() => null)
+          if (!response.ok) throw new Error(data?.message ?? `HTTP ${response.status}`)
+          if (password !== '') {
+            const stored = await fetch(WEBDAV_CREDENTIAL_URL, {
+              method: 'POST', credentials: 'same-origin',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ password }),
+            })
+            const storedData = await stored.json().catch(() => null)
+            if (!stored.ok) throw new Error(storedData?.message ?? `HTTP ${stored.status}`)
+            setPassword('')
+          }
+          await load()
+          setStatus({ key: 'webdav.saved' })
+        } catch (error) { setStatus({ key: 'webdav.failed', values: { message: messageOf(error) } }) }
+        finally { setPending(false) }
+      }
+
+      const backup = async () => {
+        if (pending || settings?.url === '') return
+        if (showSecrets === true && !window.confirm(t('webdav.backupConfirm'))) return
+        setPending(true); setStatus(null)
+        try {
+          const response = await fetch(WEBDAV_BACKUP_URL, {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ includeCredentials: showSecrets === true }),
+          })
+          const data = await response.json().catch(() => null)
+          if (!response.ok) throw new Error(data?.message ?? `HTTP ${response.status}`)
+          await load()
+          setStatus({ key: 'webdav.backupDone', values: { bytes: data?.bytes ?? 0, path: data?.path ?? '' } })
+        } catch (error) { setStatus({ key: 'webdav.failed', values: { message: messageOf(error) } }) }
+        finally { setPending(false) }
+      }
+
+      const restore = async () => {
+        if (pending) return
+        if (dirty && !window.confirm(t('webdav.restoreConfirm'))) return
+        setPending(true); setStatus(null)
+        try {
+          const response = await fetch(WEBDAV_RESTORE_URL, { credentials: 'same-origin' })
+          const data = await response.json().catch(() => null)
+          if (!response.ok) throw new Error(data?.message ?? `HTTP ${response.status}`)
+          onRestore(typeof data?.yaml === 'string' ? data.yaml : '')
+          setStatus({ key: 'webdav.restoreDone', values: { bytes: data?.bytes ?? 0, filename: data?.filename ?? '' } })
+        } catch (error) { setStatus({ key: 'webdav.failed', values: { message: messageOf(error) } }) }
+        finally { setPending(false) }
+      }
+
+      const field = (key, labelKey, props = {}) => h('label', { htmlFor: `${id}-${key}` }, t(labelKey),
+        h('input', {
+          id: `${id}-${key}`, value: draft?.[key] ?? '', disabled: pending || disabled,
+          onChange: event => setDraft(current => ({ ...current, [key]: event.target.value })), ...props,
+        }))
+
+      return h('details', { className: 'dsh-nd-webdav' },
+        h('summary', null, t('webdav.title')),
+        h('p', { className: 'dsh-nd-settings-description' }, t('webdav.description')),
+        draft === null
+          ? null
+          : h(React.Fragment, null,
+            field('url', 'webdav.url', { type: 'url', placeholder: 'https://dav.example.com/remote.php/dav/files/user', spellCheck: false }),
+            field('username', 'webdav.username', { autoComplete: 'off', spellCheck: false }),
+            h('label', { htmlFor: `${id}-password` }, t('webdav.password')),
+            h('input', {
+              id: `${id}-password`, type: 'password', value: password, autoComplete: 'new-password',
+              disabled: pending || disabled, onChange: event => setPassword(event.target.value),
+            }),
+            h('p', { className: 'dsh-nd-settings-description' }, t(settings?.credentialStored ? 'webdav.credentialStored' : 'webdav.credentialEmpty')),
+            field('directory', 'webdav.directory', { placeholder: 'dsh-backup', spellCheck: false }),
+            field('filename', 'webdav.filename', { spellCheck: false }),
+            settings?.lastBackup !== '' && settings?.lastBackup !== undefined
+              ? h('p', { className: 'dsh-nd-settings-description' }, t('webdav.lastBackup', { filename: settings.lastBackup }))
+              : null,
+            showSecrets ? h('p', { className: 'dsh-nd-settings-warning' }, t('webdav.warning')) : null,
+            h('div', { className: 'dsh-nd-catalog-actions' },
+              h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending || disabled, onClick: save }, t('webdav.save')),
+              h('button', {
+                type: 'button', className: 'dsh-nd-action', disabled: pending || disabled || settings?.url === '',
+                onClick: backup,
+              }, t(showSecrets ? 'webdav.backupKeys' : 'webdav.backupMasked')),
+              h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending || disabled || settings?.url === '', onClick: restore }, t('webdav.restore')),
+            ),
+          ),
         status !== null ? h('p', { role: 'status', 'aria-live': 'polite' }, t(status.key, status.values ?? {})) : null,
       )
     }

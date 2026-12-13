@@ -13,4 +13,9 @@ export const Config = z.object({
   autoCompactionScope: z.union([z.const('global'), z.const('provider'), z.const('model')]).default('global').volatile(),
   autoCompactionProvider: z.string().default('').volatile(),
   autoCompactionModel: z.string().default('').volatile(),
+  webdavUrl: z.string().default('').volatile(),
+  webdavUsername: z.string().default('').volatile(),
+  webdavDirectory: z.string().default('').volatile(),
+  webdavFilename: z.string().default('dsh-models.yaml').volatile(),
+  webdavLastBackup: z.string().default('').volatile(),
 })

@@ -1,6 +1,6 @@
 {
   "name": "@local/notify-desk",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "private": true,
   "type": "module",
   "description": "DSH Relay: session notifications, automatic continuation, native request retries, scheduled context compaction, and model configuration management for DeepSeek Harness",
@@ -24,6 +24,7 @@
     "notification-content.js",
     "native-retry-settings.js",
     "config-file-settings.js",
+    "webdav-settings.js",
     "client.js",
     "sw.js",
     "cordis.patch.yml",

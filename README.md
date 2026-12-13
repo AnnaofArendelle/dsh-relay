@@ -19,6 +19,7 @@ Session utilities for DeepSeek Harness: notifications, request retries, automati
 | 定量上下文压缩 | 按步数或轮数，在当前 Agent 运行中等待原生压缩完成 | 设置 → 模型 → 自动压缩 |
 | 压缩统计 | 查看上次成功压缩后的步数、轮数、成功次数和失败状态 | 输入框底栏 → 图标与步数 |
 | 模型配置 YAML | 查看、复制和应用服务商配置；可选择显示明文密钥 | 设置 → 模型 → YAML 模式 |
+| WebDAV 备份 | 把 YAML 配置备份到自己的 WebDAV 服务器，或拉取回来审阅后应用 | YAML 模式 → WebDAV 备份 |
 
 ### 三种机制的区别
 
@@ -124,6 +125,19 @@ git clone https://github.com/AnnaofArendelle/dsh-relay.git /path/to/dsh-relay
 - **应用 YAML**：提取粘贴的密钥写入 DSH 凭据存储，再通过配置编辑器保存配置。
 - **重新加载**：读取当前 profile，并丢弃未保存的文本。
 
+#### WebDAV 备份与拉取
+
+YAML 模式内折叠的 **WebDAV 备份** 区块把生成的配置备份到你自己的 WebDAV 服务器，或从服务器拉取。浏览器不直连 WebDAV——插件 Host 侧以 owner 鉴权路由代理（WebDAV 服务器不返回 CORS 头，浏览器直连会被拦截）。
+
+- **上传跟随「明文显示密钥」开关**：开着 = 上传含明文密钥的 YAML（点击时二次确认），关着 = 上传遮盖版（不含密钥，恢复时无法还原凭据）。
+- **文件名支持 `{timestamp}` 占位符**（如 `dsh-models-{timestamp}.yaml`），每次备份生成独立快照；不含占位符则覆盖同名文件。最近一次备份的具体文件名会被记录，拉取时默认使用它。
+- **拉取永不自动应用**：内容只填入编辑框并标记为未保存，审阅后点「应用 YAML」走现有校验与逐条结果。
+- 服务器地址强制 `https://`（仅 loopback 允许 http，供本机网关与测试）；URL 内嵌 `user:pass` 被拒绝，账号密码分开保存。
+- 密码保存在 DSH 凭据记录（`notify-desk/webdav`），不进配置文件，任何接口不回传；响应与上传体上限 512 KiB，出站 30 秒超时。
+- **已知限制**：自签名证书会被拒绝（需正规 CA 证书）；拉取不含密钥的备份无法还原凭据；`MKCOL` 仅在目录缺失导致 409 时补建。
+
+> **谨慎备份**：含明文密钥的备份意味着密钥离开本机并存储在 WebDAV 服务器上；请确认该服务器的信任与访问控制。明文 YAML 不应粘贴到公开 issue 或提交到 Git。
+
 > **谨慎应用**：凭据写入和配置保存不是一个原子事务，部分失败可能留下已写入的凭据。提交前请备份配置并确认密钥引用，不要把失败响应理解为所有操作均已回滚。明文 YAML 可能包含敏感信息，不应粘贴到公开 issue 或提交到 Git。
 
 ## 配置参考
@@ -166,6 +180,7 @@ git clone https://github.com/AnnaofArendelle/dsh-relay.git /path/to/dsh-relay
 | [auto-compaction.js](auto-compaction.js) | 定量压缩调度、原生运行中压缩及持久统计投影 |
 | [native-retry-settings.js](native-retry-settings.js) | 服务商请求级重试配置 |
 | [config-file-settings.js](config-file-settings.js) | 模型配置与凭据的导入／导出 |
+| [webdav-settings.js](webdav-settings.js) | YAML 配置的 WebDAV 备份／拉取代理 |
 | [notification-content.js](notification-content.js) | 通知正文提取、裁剪及已知敏感格式遮盖 |
 | [sw.js](sw.js) | 系统通知显示与点击导航 |
 | [config.js](config.js) | 插件配置 schema |
@@ -174,7 +189,7 @@ git clone https://github.com/AnnaofArendelle/dsh-relay.git /path/to/dsh-relay
 | [cordis.patch.yml](cordis.patch.yml) | 安装条目、默认配置与压缩后端策略 |
 | [package.json](package.json) | 包清单、Client 声明与测试命令 |
 
-Host 路由保留在 `/plugin/notify-desk/` 下，包括会话状态、SSE 事件流、原生重试和压缩配置等入口。敏感操作需要 owner 身份；匿名 worker 脚本不提供会话数据。入口可用性依赖当前 profile 提供的服务。
+Host 路由保留在 `/plugin/notify-desk/` 下，包括会话状态、SSE 事件流、原生重试、压缩配置和 WebDAV 备份等入口。敏感操作需要 owner 身份；匿名 worker 脚本不提供会话数据。入口可用性依赖当前 profile 提供的服务。
 
 自 `1.6.2` 起，[统一鉴权适配](web-auth.js)兼容两种 DSH 路由接口：新版提供已认证 Peer，官方发布版仅提供请求与响应时则显式调用 `connection.admit(req)`。认证失败、非 owner 和不受信任的 Origin 仍会被拒绝，缺少认证服务时按不可用处理；不会把 `browserPeer` 当作网络请求身份。
 
@@ -206,7 +221,7 @@ DSH_CLI=/path/to/dsh npm run test:integration
 
 [GitHub Actions CI](.github/workflows/ci.yml)在 Linux x86-64、Node `24.22.2` 和官方 npm DSH `0.2.2-rc.5` 上运行回归测试及真实接口检查，仅保存脱敏证据。
 
-**验证状态**：`1.7.0` 的回归测试与真实 Web 接口检查分别在本机 s390x 安装、官方 npm DSH 的 x86-64 环境及 GitHub Actions CI 上通过。该结果不等同于真实模型摘要、系统通知或所有浏览器行为已完成端到端验证；其他 DSH 版本和设备仍需分别核验。
+**验证状态**：`1.8.0` 的回归测试与真实 Web 接口检查分别在本机 s390x 安装、官方 npm DSH 的 x86-64 环境及 GitHub Actions CI 上通过。该结果不等同于真实模型摘要、系统通知或所有浏览器行为已完成端到端验证；其他 DSH 版本和设备仍需分别核验。
 
 ## 许可证
 

@@ -20,6 +20,7 @@ import { readFileSync } from 'node:fs'
 import { notificationText, resultPreview, questionPreview } from './notification-content.js'
 import { applyNativeRetrySettings } from './native-retry-settings.js'
 import { applyConfigFileSettings } from './config-file-settings.js'
+import { applyWebdavSettings } from './webdav-settings.js'
 import { Config as PluginConfig } from './config.js'
 import { applyAutoCompaction, AUTO_COMPACTION_CANCEL_REASON } from './auto-compaction.js'
 
@@ -57,6 +58,7 @@ export const inject = ['agents']
 export function apply(ctx, config) {
   applyNativeRetrySettings(ctx)
   applyConfigFileSettings(ctx)
+  applyWebdavSettings(ctx, config)
   applyAutoCompaction(ctx, config, (kind, session, detail) => {
     if (kind === 'compaction-completed') {
       publish(kind, session, detail)
