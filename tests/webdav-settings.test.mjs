@@ -143,6 +143,20 @@ test('POST /settings persists canonical fields; http is loopback-only and URL cr
   assert.deepEqual(f.edits, ['notify-desk'])
 })
 
+test('settings accept the client short field names (contract regression)', async () => {
+  const f = fixture()
+  const saved = await call(settings(f), request({
+    url: 'https://dav.example.com/dav/', username: 'user', directory: 'backup', filename: 'a.yaml',
+  }))
+  assert.equal(saved.statusCode, 200)
+  assert.equal(saved.body.url, 'https://dav.example.com/dav')
+  assert.equal(saved.body.username, 'user')
+  assert.equal(f.state.webdavUrl, 'https://dav.example.com/dav')
+  assert.equal(f.state.webdavUsername, 'user')
+  assert.equal(f.state.webdavDirectory, 'backup')
+  assert.equal(f.state.webdavFilename, 'a.yaml')
+})
+
 test('the password is stored as a durable record, cleared empty, and never echoed', async () => {
   const f = fixture()
   const stored = await call(credential(f), request({ password: '  dav-secret  ' }))
