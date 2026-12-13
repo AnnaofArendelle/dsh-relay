@@ -143,11 +143,22 @@ function fixture({ unit = 'steps', interval = 2, scope = 'global', provider = ''
   async function stopping(signal = caller.signal) {
     return handlers.get('agent/turn-stopping')({ agent, signal, turn: agent.turn })
   }
+  // Invoke the overflow-recovery listener the way the driver does, and report
+  // whether it passed the original error through instead of retrying.
+  async function requestError(failure, signal = caller.signal) {
+    let nextCalled = 0
+    const result = await handlers.get('agent/request-error')({ agent, failure, signal }, async () => {
+      nextCalled++
+      return 'pass-through'
+    })
+    return { result, nextCalled }
+  }
+  const overflowCalls = () => compaction.pressureCalls.filter(call => call.trigger === 'context-overflow').length
   function steps(count = 1) {
     for (let i = 0; i < count; i++) append({ type: 'step/end', data: { turn: agent.turn, step: i + 1 } })
   }
   return { agent, session, handle, compaction, config, handlers, warnings, published, operations, ready, caller,
-    decision, append, steps, preStep, stopping, state: () => state, nextCalls: () => nextCalls,
+    decision, append, steps, preStep, stopping, requestError, overflowCalls, state: () => state, nextCalls: () => nextCalls,
     dispose: () => { for (const cleanup of cleanups) cleanup?.() }, unbind: () => bindingCleanup?.() }
 }
 
@@ -451,5 +462,79 @@ test('dependency disposal aborts pending compaction and unregisters hooks withou
   assert.equal(f.handle.disposeCalls, 1)
   assert.equal(f.handlers.size, 0)
   assert.equal(f.published.length, 0)
+  f.dispose()
+})
+
+const OVERFLOW = { code: 'CONTEXT_WINDOW_EXCEEDED' }
+
+test('provider-confirmed overflow recovers on any route, retries once, and resets after a reply', async () => {
+  // A non-matching schedule proves the recovery net is route-independent.
+  const f = fixture({ scope: 'provider', provider: 'other-provider' })
+  await f.ready
+  f.compaction.pressureImplementation = async () => {
+    f.session.surface.replaceGeneration += 1 // The backend rewrote the surface during recovery.
+    return { shadowedSeqs: [1, 2], shadowedTokenCount: 50 }
+  }
+  const first = await f.requestError(OVERFLOW)
+  assert.deepEqual(first.result, { kind: 'retry' })
+  assert.equal(first.nextCalled, 0)
+  assert.equal(f.overflowCalls(), 1)
+  assert.equal(f.published.at(-1)[0], 'compaction-completed')
+  assert.match(f.published.at(-1)[2], /2 history items.*50 tokens/)
+  // The single extra attempt is spent: an immediate repeat passes through.
+  const second = await f.requestError(OVERFLOW)
+  assert.equal(second.result, 'pass-through')
+  assert.equal(second.nextCalled, 1)
+  assert.equal(f.overflowCalls(), 1)
+  // A successful assistant reply resets the recovery sequence.
+  f.handlers.get('session/event')(f.session, { type: 'assistant/message', data: { turn: 7, step: 1, message: { role: 'assistant', content: [] } } })
+  const third = await f.requestError(OVERFLOW)
+  assert.deepEqual(third.result, { kind: 'retry' })
+  assert.equal(f.overflowCalls(), 2)
+  f.dispose()
+})
+
+test('overflow recovery preserves the original error without durable progress and ignores other failures', async () => {
+  const f = fixture()
+  await f.ready
+  // compactIfNeeded returned null and nothing was rewritten: pass through.
+  const none = await f.requestError(OVERFLOW)
+  assert.equal(none.result, 'pass-through')
+  assert.equal(none.nextCalled, 1)
+  assert.equal(f.overflowCalls(), 1)
+  assert.equal(f.warnings.some(warning => /context-overflow recovery failed/.test(warning)), false)
+  // Unrelated provider failures are never intercepted.
+  const other = await f.requestError({ code: 'RATE_LIMITED' })
+  assert.equal(other.result, 'pass-through')
+  assert.equal(f.overflowCalls(), 1)
+  // An aborted request never starts recovery.
+  const controller = new AbortController()
+  controller.abort()
+  const aborted = await f.requestError(OVERFLOW, controller.signal)
+  assert.equal(aborted.result, 'pass-through')
+  assert.equal(f.overflowCalls(), 1)
+  f.dispose()
+})
+
+test('a failed recovery still retries when a durable prune landed, and the budget is spent', async () => {
+  const f = fixture()
+  await f.ready
+  f.compaction.pressureImplementation = async () => {
+    f.session.surface.replaceGeneration += 1
+    throw new Error('summary failed')
+  }
+  const outcome = await f.requestError(OVERFLOW)
+  assert.deepEqual(outcome.result, { kind: 'retry' })
+  assert.match(f.warnings.at(-1), /context-overflow recovery failed/)
+  assert.equal(f.published.length, 0)
+  // The spent budget passes the repeat through without another attempt.
+  const repeat = await f.requestError(OVERFLOW)
+  assert.equal(repeat.result, 'pass-through')
+  assert.equal(f.overflowCalls(), 1)
+  // An idle transition restores the budget.
+  f.handlers.get('agent/status')({ agent: f.agent, status: 'idle' })
+  const afterIdle = await f.requestError(OVERFLOW)
+  assert.deepEqual(afterIdle.result, { kind: 'retry' })
+  assert.equal(f.overflowCalls(), 2)
   f.dispose()
 })

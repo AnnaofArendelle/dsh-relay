@@ -3,6 +3,9 @@ import { schemastery as z, zod, shipped } from './runtime-schema.js'
 
 // Public Host helper; never import implementation-private region selectors.
 const { toolPairingBalancedBefore } = shipped('@deepseek-ai/dsh-compaction')
+// Provider-confirmed overflow code from the LLM failure contract, resolved from
+// the exported constant with a stable literal fallback.
+const { CONTEXT_WINDOW_EXCEEDED_CODE = 'CONTEXT_WINDOW_EXCEEDED' } = shipped('@deepseek-ai/dsh-llm')
 
 /** Live UI controls; volatile fields update without restarting this plugin. */
 export const AutoCompactionConfig = z.object({
@@ -52,6 +55,8 @@ const PATH = '/plugin/notify-desk/auto-compaction'
 const ROUTES_PATH = '/plugin/notify-desk/auto-compaction/routes'
 const MODES = new Set(['steps', 'turns'])
 const SCOPES = new Set(['global', 'provider', 'model'])
+/** Mirrors the backend's default maxOverflowRetries: one extra attempt after the first recovery. */
+const OVERFLOW_RECOVERY_ATTEMPTS = 1
 
 function setting(config, key, fallback) {
   const value = config?.[key]
@@ -140,6 +145,9 @@ export function applyAutoCompaction(ctx, config, publish) {
   let disposed = false
   const pending = new Set()
   const attempted = new Map()
+  // Overflow-retry bookkeeping mirroring the backend's automatic recovery.
+  const overflowRetries = new Map()
+  const overflowSessions = new Map()
   const lifetime = new AbortController()
 
   const projectionBinding = ctx.inject(['compaction', 'sessionProjections'], async scoped => {
@@ -224,12 +232,61 @@ export function applyAutoCompaction(ctx, config, publish) {
       await run(agent, signal, turn)
       signal.throwIfAborted()
     })
+    // Provider-confirmed overflow recovery for every route. This is a failure
+    // net after a rejected request, not a competing pre-emptive trigger, so it
+    // runs regardless of the scheduled scope — restoring the native listener
+    // the installed `auto: false` patch removes. Retry bookkeeping mirrors the
+    // backend: one extra attempt, reset on idle or a successful reply.
+    const stopOverflowStatus = scoped.on('agent/status', ({ agent, status }) => {
+      if (status === 'idle') overflowRetries.delete(agent.id)
+    }, { global: true })
+    const stopOverflowSession = scoped.on('session/event', (session, event) => {
+      if (event.type !== 'assistant/message') return
+      const agentId = overflowSessions.get(session.id)
+      if (agentId !== undefined) overflowRetries.delete(agentId)
+    })
+    const stopOverflowError = scoped.on('agent/request-error', async ({ agent, failure, signal }, next) => {
+      if (failure?.code !== CONTEXT_WINDOW_EXCEEDED_CODE || signal.aborted) return next()
+      overflowSessions.set(agent.session.id, agent.id)
+      const retries = overflowRetries.get(agent.id) ?? 0
+      if (retries >= OVERFLOW_RECOVERY_ATTEMPTS) return next()
+      const generation = agent.session.surface.replaceGeneration
+      const recoverySignal = AbortSignal.any([signal, lifetime.signal, bindingLifetime.signal])
+      let result
+      try {
+        result = await scoped.compaction.compactIfNeeded(agent, 'context-overflow', recoverySignal)
+      } catch (recoveryError) {
+        // A model-free prune can land before later summary work fails; that
+        // durable reduction is sufficient retry proof. Cancellation still wins.
+        if (!recoverySignal.aborted && agent.session.surface.replaceGeneration > generation) {
+          ctx.logger.warn(`context-overflow recovery failed after durable surface progress: ${recoveryError instanceof Error ? recoveryError.message : String(recoveryError)}; retrying from the replacement surface`)
+          overflowRetries.set(agent.id, retries + 1)
+          return { kind: 'retry' }
+        }
+        if (!recoverySignal.aborted) {
+          ctx.logger.warn(`context-overflow recovery failed: ${recoveryError instanceof Error ? recoveryError.message : String(recoveryError)}; preserving the original request error`)
+        }
+        return next()
+      }
+      if (recoverySignal.aborted || agent.session.surface.replaceGeneration <= generation) return next()
+      if (result !== null) {
+        publish('compaction-completed', agent.session,
+          `Recovered from a context-overflow rejection by compacting ${result.shadowedSeqs.length} history items (about ${result.shadowedTokenCount} tokens).`)
+      }
+      overflowRetries.set(agent.id, retries + 1)
+      return { kind: 'retry' }
+    })
     const stopDispose = scoped.on('agent/disposed', ({ agent }) => {
       attempted.delete(agent.id)
+      overflowRetries.delete(agent.id)
+      for (const [sessionId, agentId] of overflowSessions) {
+        if (agentId === agent.id) overflowSessions.delete(sessionId)
+      }
     }, { global: true })
     return () => {
       bindingLifetime.abort(new Error('notify-desk compaction dependencies disposed'))
-      stopPreStep(); stopStopping(); stopDispose()
+      stopPreStep(); stopStopping(); stopOverflowStatus(); stopOverflowSession(); stopOverflowError(); stopDispose()
+      overflowRetries.clear(); overflowSessions.clear()
       void handle.dispose()
       if (projectionHandle === handle) { projectionHandle = undefined; compaction = undefined }
     }
@@ -239,6 +296,7 @@ export function applyAutoCompaction(ctx, config, publish) {
     disposed = true
     lifetime.abort(new Error('notify-desk automatic compaction disposed'))
     attempted.clear()
+    overflowRetries.clear(); overflowSessions.clear()
     if (typeof projectionBinding === 'function') projectionBinding()
   }, 'notify-desk: automatic compaction lifecycle')
 
