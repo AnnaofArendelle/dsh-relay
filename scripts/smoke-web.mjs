@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtemp, mkdir, readFile, writeFile, realpath, rm } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -111,18 +112,18 @@ try {
   await auth.body?.cancel()
   result.authenticationStatus = auth.status
 
-  async function request(method, path, body, anonymous = false) {
+  async function request(method, path, body, anonymous = false, requestOrigin = origin) {
     const response = await fetch(origin + path, {
       method, redirect: 'manual', signal: AbortSignal.timeout(15_000),
-      headers: { origin, ...(!anonymous ? { cookie } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+      headers: { origin: requestOrigin, ...(!anonymous ? { cookie } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
-    result.endpoints.push({ method, path, anonymous, status: response.status })
+    result.endpoints.push({ method, path, anonymous, ...(requestOrigin !== origin ? { wrongOrigin: true } : {}), status: response.status })
     return response
   }
-  async function json(method, path, body) {
+  async function json(method, path, body, expectedStatus = 200) {
     const response = await request(method, path, body)
-    assert.equal(response.status, 200, `${method} ${path} must succeed`)
+    assert.equal(response.status, expectedStatus, `${method} ${path} must return ${expectedStatus}`)
     assert.match(response.headers.get('content-type') || '', /application\/json/i)
     return response.json()
   }
@@ -197,13 +198,167 @@ try {
     assert.ok([401, 403].includes(response.status), `Anonymous ${path} must be rejected`)
     await response.body?.cancel()
   }
-  const wrongOrigin = await fetch(origin + autoPath, {
-    headers: { cookie, origin: 'https://not-trusted.invalid' },
-    redirect: 'manual', signal: AbortSignal.timeout(15_000),
+  const webdavPath = '/plugin/notify-desk/webdav'
+  const webdavRoutes = [
+    { method: 'GET', path: webdavPath + '/settings' },
+    { method: 'POST', path: webdavPath + '/settings', body: {} },
+    { method: 'POST', path: webdavPath + '/credential', body: { password: '' } },
+    { method: 'POST', path: webdavPath + '/backup', body: { includeCredentials: false } },
+    { method: 'GET', path: webdavPath + '/restore' },
+  ]
+  for (const { method, path, body } of webdavRoutes) {
+    const response = await request(method, path, body, true)
+    assert.ok([401, 403].includes(response.status), `Anonymous ${method} ${path} must be rejected`)
+    await response.body?.cancel()
+  }
+  for (const { method, path, body } of [{ method: 'GET', path: autoPath }, ...webdavRoutes]) {
+    const wrongOrigin = await request(method, path, body, false, 'https://not-trusted.invalid')
+    assert.equal(wrongOrigin.status, 403, `Untrusted Origin ${method} ${path} must be rejected`)
+    await wrongOrigin.body?.cancel()
+  }
+
+  // Exercise real authenticated Host routes, not mocks of the plugin. Only this
+  // loopback fixture sees a made-up DAV password; model credentials stay excluded.
+  const davOriginal = await json('GET', webdavPath + '/settings')
+  assert.equal(davOriginal.credentialStored, false, 'The isolated smoke home must have no DAV credential')
+  const davSettings = value => ({ url: value.url, username: value.username, directory: value.directory, filename: value.filename })
+  const davPassword = 'notify-desk-smoke-fake-only-secret'
+  const davAuthorization = `Basic ${Buffer.from(`smoke-user:${davPassword}`).toString('base64')}`
+  secrets.add(davPassword)
+  secrets.add(davAuthorization)
+  secrets.add(davAuthorization.slice('Basic '.length))
+  const davFiles = new Map()
+  const davCalls = []
+  const davCounts = { puts: 0, gets: 0, matchedGets: 0, differentGets: 0, authFailures: 0, handlerErrors: 0 }
+  let differentGet = false
+  const davServer = createServer((req, res) => {
+    void (async () => {
+      davCalls.push({ method: req.method, path: req.url })
+      if (req.headers.authorization !== davAuthorization) {
+        davCounts.authFailures++
+        res.writeHead(401); res.end(); return
+      }
+      if (req.method === 'PUT') {
+        davCounts.puts++
+        const chunks = []
+        for await (const chunk of req) chunks.push(chunk)
+        davFiles.set(req.url, Buffer.concat(chunks))
+        // Commit all bytes, then lose the response. This fails fetch immediately
+        // rather than waiting for the production 30-second PUT timeout.
+        res.socket.destroy()
+        return
+      }
+      if (req.method === 'GET') {
+        davCounts.gets++
+        const stored = davFiles.get(req.url)
+        if (!stored) { res.writeHead(404); res.end(); return }
+        const bytes = Buffer.from(stored)
+        if (differentGet) {
+          assert.ok(bytes.length > 0, 'The fixture must have a nonempty upload to alter')
+          bytes[0] ^= 1 // Identical length is deliberately insufficient evidence.
+          davCounts.differentGets++
+        } else davCounts.matchedGets++
+        res.writeHead(200, { 'content-type': 'application/yaml', 'content-length': bytes.length })
+        res.end(bytes)
+        return
+      }
+      res.writeHead(405); res.end()
+    })().catch(() => {
+      davCounts.handlerErrors++
+      if (!res.destroyed) { res.writeHead(500); res.end() }
+    })
   })
-  result.endpoints.push({ method: 'GET', path: autoPath, wrongOrigin: true, status: wrongOrigin.status })
-  assert.equal(wrongOrigin.status, 403, 'An authenticated request from an untrusted Origin must be rejected')
-  await wrongOrigin.body?.cancel()
+  try {
+    await new Promise((resolveListening, reject) => {
+      const failed = error => reject(error)
+      davServer.once('error', failed)
+      davServer.listen(0, '127.0.0.1', () => {
+        davServer.off('error', failed)
+        resolveListening()
+      })
+    })
+    const address = davServer.address()
+    assert.ok(address && typeof address !== 'string')
+    const trialSettings = { url: `http://127.0.0.1:${address.port}/dav`, username: 'smoke-user', directory: '', filename: 'backup.yaml' }
+    const configured = await json('POST', webdavPath + '/settings', trialSettings)
+    assert.deepEqual(davSettings(configured), trialSettings, 'Short-form DAV settings must persist')
+    const credential = await json('POST', webdavPath + '/credential', { password: davPassword })
+    assert.equal(credential.ok, true)
+    assert.equal(credential.credentialStored, true)
+    assert.equal((await json('GET', webdavPath + '/settings')).credentialStored, true)
+
+    const confirmed = await json('POST', webdavPath + '/backup', { includeCredentials: false })
+    assert.equal(confirmed.ok, true)
+    assert.equal(confirmed.verifiedAfterError, true)
+    assert.equal(confirmed.credentials, false)
+    assert.equal(confirmed.filename, trialSettings.filename)
+    const uploaded = davFiles.get('/dav/backup.yaml')
+    assert.ok(uploaded?.length > 0, 'DAV must receive a nonempty Models YAML document')
+    assert.equal(confirmed.bytes, uploaded.length)
+    assert.deepEqual(davCounts, { puts: 1, gets: 1, matchedGets: 1, differentGets: 0, authFailures: 0, handlerErrors: 0 })
+    assert.deepEqual(davCalls, [
+      { method: 'PUT', path: '/dav/backup.yaml' }, { method: 'GET', path: '/dav/backup.yaml' },
+    ], 'An interrupted PUT must cause exactly one same-file verification GET, not another PUT')
+    const afterBackup = await json('GET', webdavPath + '/settings')
+    assert.equal(afterBackup.lastBackup, confirmed.filename)
+    assert.ok(afterBackup.lastBackupAt, 'Verified backup must record a success timestamp')
+    assert.equal(afterBackup.lastBackupAt, confirmed.backedUpAt)
+    assert.equal(afterBackup.lastRestoreAt, davOriginal.lastRestoreAt, 'Backup must not record a restore')
+
+    // Restore is a separate successful GET, not the evidence counted above.
+    const restored = await json('GET', webdavPath + '/restore')
+    assert.equal(restored.filename, 'backup.yaml')
+    assert.equal(restored.bytes, uploaded.length)
+    assert.ok(Buffer.from(restored.yaml, 'utf8').equals(uploaded), 'Restore must return the exact uploaded bytes')
+    assert.equal(davCounts.puts, 1)
+    assert.equal(davCounts.gets, 2)
+    assert.equal(davCounts.matchedGets, 2)
+    const afterRestore = await json('GET', webdavPath + '/settings')
+    assert.ok(afterRestore.lastRestoreAt, 'Restore must record its own timestamp')
+    assert.equal(afterRestore.lastBackup, afterBackup.lastBackup)
+    assert.equal(afterRestore.lastBackupAt, afterBackup.lastBackupAt)
+
+    // A different filename proves bookkeeping did not advance even when two
+    // attempts share the display timestamp's minute-level precision.
+    await json('POST', webdavPath + '/settings', { ...trialSettings, filename: 'unconfirmed.yaml' })
+    differentGet = true
+    const unconfirmed = await json('POST', webdavPath + '/backup', { includeCredentials: false }, 502)
+    assert.equal(unconfirmed.code, 'webdav-upload-unconfirmed')
+    assert.equal(unconfirmed.reason, 'webdav-network-error')
+    assert.equal(unconfirmed.verification, 'different')
+    const afterUnconfirmed = await json('GET', webdavPath + '/settings')
+    assert.equal(afterUnconfirmed.filename, 'unconfirmed.yaml')
+    assert.equal(afterUnconfirmed.lastBackup, 'backup.yaml', 'An unconfirmed upload must not record the new filename')
+    assert.equal(afterUnconfirmed.lastBackupAt, afterBackup.lastBackupAt, 'An unconfirmed upload must not advance success time')
+    assert.equal(afterUnconfirmed.lastRestoreAt, afterRestore.lastRestoreAt)
+    assert.deepEqual(davCounts, { puts: 2, gets: 3, matchedGets: 2, differentGets: 1, authFailures: 0, handlerErrors: 0 })
+    assert.deepEqual(davCalls.slice(2), [
+      { method: 'GET', path: '/dav/backup.yaml' },
+      { method: 'PUT', path: '/dav/unconfirmed.yaml' }, { method: 'GET', path: '/dav/unconfirmed.yaml' },
+    ], 'Restore stays independent and the second interrupted upload must not be retried')
+    result.webdav = { verifiedAfterError: true, unconfirmedStatus: 502, unconfirmedCode: unconfirmed.code,
+      backupBookkeepingPreserved: true, restoreExactBytes: true, ...davCounts }
+  } finally {
+    try {
+      const restoredSettings = await json('POST', webdavPath + '/settings', davSettings(davOriginal))
+      assert.deepEqual(davSettings(restoredSettings), davSettings(davOriginal), 'DAV settings must be restored')
+      result.webdavSettingsRestored = true
+    } finally {
+      try {
+        const cleared = await json('POST', webdavPath + '/credential', { password: '' })
+        assert.equal(cleared.credentialStored, false)
+        assert.equal((await json('GET', webdavPath + '/settings')).credentialStored, false)
+        result.webdavCredentialCleared = true
+      } finally {
+        // Close keep-alive sockets as well, including when any assertion fails.
+        await new Promise((resolveClosed, reject) => {
+          davServer.close(error => error && error.code !== 'ERR_SERVER_NOT_RUNNING' ? reject(error) : resolveClosed())
+          davServer.closeAllConnections()
+        })
+        result.webdavServerClosed = true
+      }
+    }
+  }
   // The service worker is deliberately anonymous and must remain usable before login.
   const workerPath = '/plugin/notify-desk/sw.js'
   const worker = await request('GET', workerPath, undefined, true)

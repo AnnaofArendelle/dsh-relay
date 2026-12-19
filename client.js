@@ -112,6 +112,7 @@ window.__ModuleLoader__.load({
       'webdav.warning': 'Backups always include plaintext API keys; they will be stored on the WebDAV server.',
       'webdav.backupConfirm': 'Upload the configuration with plaintext API keys to the WebDAV server?',
       'webdav.backupDone': 'Backed up {bytes} bytes to {path}.',
+      'webdav.backupVerified': 'The upload response was interrupted, but a download confirmed the remote file is identical. Backup confirmed: {bytes} bytes to {path}.',
       'webdav.restore': 'Pull from WebDAV',
       'webdav.needUrl': 'Fill in the WebDAV server address first.',
       'webdav.restoreDone': 'Pulled {bytes} bytes ({filename}). Review the text, then click Apply YAML.',
@@ -236,6 +237,7 @@ window.__ModuleLoader__.load({
       'webdav.warning': '备份始终包含明文 API 密钥，将存储到 WebDAV 服务器。',
       'webdav.backupConfirm': '把包含明文 API 密钥的配置上传到 WebDAV 服务器？',
       'webdav.backupDone': '已备份 {bytes} 字节到 {path}。',
+      'webdav.backupVerified': '上传响应中断，但已下载核对远端文件，内容完全一致。备份确认成功：{bytes} 字节，{path}。',
       'webdav.restore': '从 WebDAV 拉取',
       'webdav.needUrl': '请先填写 WebDAV 服务器地址。',
       'webdav.restoreDone': '已拉取 {bytes} 字节（{filename}）。请审阅文本后点“应用 YAML”。',
@@ -1516,7 +1518,7 @@ window.__ModuleLoader__.load({
           const data = await response.json().catch(() => null)
           if (!response.ok) throw new Error(data?.message ?? `HTTP ${response.status}`)
           await load()
-          setStatus({ key: 'webdav.backupDone', values: { bytes: data?.bytes ?? 0, path: data?.path ?? '' } })
+          setStatus({ key: data?.verifiedAfterError ? 'webdav.backupVerified' : 'webdav.backupDone', values: { bytes: data?.bytes ?? 0, path: data?.path ?? '' } })
         } catch (error) { setStatus({ key: 'webdav.failed', values: { message: messageOf(error) } }) }
         finally { setPending(false) }
       }

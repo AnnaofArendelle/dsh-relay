@@ -20,6 +20,7 @@ const RESTORE_PATH = '/plugin/notify-desk/webdav/restore'
 /** Mirrors the YAML module's bounded document size. */
 const BODY_LIMIT = 512 * 1024
 const REQUEST_TIMEOUT_MS = 30_000
+const VERIFICATION_TIMEOUT_MS = 15_000
 const DEFAULT_FILENAME = 'dsh-models.yaml'
 const TIMESTAMP_PLACEHOLDER = '{timestamp}'
 /** Durable record under this plugin's registered name: `<owner>/<id>`. */
@@ -27,7 +28,11 @@ const RECORD_KEY = 'notify-desk/webdav'
 const LOOPBACK_HOSTNAME = /^(localhost|127\.(\d|\.)+|\[::1\]|\[::ffff:127\.(\d|\.)+\])$/
 
 class WebdavError extends Error {
-  constructor(status, code, message) { super(message); this.status = status; this.code = code }
+  constructor(status, code, message, details) {
+    super(message); this.status = status; this.code = code
+    // Only fixed, locally generated classification values belong here.
+    this.details = details
+  }
 }
 const fail = (status, code, message) => { throw new WebdavError(status, code, message) }
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -220,11 +225,88 @@ async function saveSettings(ctx, config, body) {
   return settingsView(config, (await readWebdavRecord(ctx)) !== undefined)
 }
 
+/** Classify transport failures without reflecting URLs, credentials or raw errors. */
+function transportError(error) {
+  const codes = new Set()
+  let timedOut = false
+  for (let item = error, depth = 0; item && depth < 6; item = item.cause, depth++) {
+    if (item.name === 'TimeoutError') timedOut = true
+    if (typeof item.code === 'string') codes.add(item.code)
+  }
+  if (timedOut || ['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'].some(code => codes.has(code))) {
+    return new WebdavError(504, 'webdav-timeout', 'The WebDAV request timed out.')
+  }
+  if (['ENOTFOUND', 'EAI_AGAIN'].some(code => codes.has(code))) {
+    return new WebdavError(502, 'webdav-dns-error', 'The WebDAV server address could not be resolved.')
+  }
+  if ([...codes].some(code => code.startsWith('ERR_TLS_') || code.startsWith('CERT_') || ['DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'].includes(code))) {
+    return new WebdavError(502, 'webdav-tls-error', 'The WebDAV TLS connection or certificate verification failed. Check the server certificate.')
+  }
+  return new WebdavError(502, 'webdav-network-error', 'The WebDAV connection failed or was interrupted.')
+}
+
+async function davRequest(target, options) {
+  try { return await fetch(target, options) }
+  catch (error) { throw transportError(error) }
+}
+
+/** Read bytes, not UTF-16 characters, and stop before buffering an oversized body. */
+async function readLimited(response, limit = BODY_LIMIT) {
+  try {
+    const declared = response.headers.get('content-length')
+    if (declared !== null && Number.isFinite(Number(declared)) && Number(declared) > limit) {
+      fail(413, 'payload-too-large', 'The remote file exceeds the transfer limit.')
+    }
+    if (!response.body) return Buffer.alloc(0)
+    const reader = response.body.getReader()
+    try {
+      let size = 0
+      const chunks = []
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) return Buffer.concat(chunks, size)
+        size += value.byteLength
+        if (size > limit) fail(413, 'payload-too-large', 'The remote file exceeds the transfer limit.')
+        chunks.push(Buffer.from(value))
+      }
+    } finally {
+      await reader.cancel().catch(() => {})
+      reader.releaseLock()
+    }
+  } catch (error) {
+    await drain(response)
+    if (error instanceof WebdavError) throw error
+    throw transportError(error)
+  }
+}
+
+/** No PUT retry: a fresh, bounded GET is the only evidence of a completed write. */
+async function verifyUpload(target, headers, expected) {
+  let response
+  try {
+    response = await davRequest(target, {
+      method: 'GET', headers: { ...headers, 'cache-control': 'no-cache, no-store', pragma: 'no-cache' },
+      cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(VERIFICATION_TIMEOUT_MS),
+    })
+    if (response.status === 404) return 'not-found'
+    if ([401, 403].includes(response.status)) return 'access-denied'
+    if (response.status >= 300 && response.status < 400) return 'redirect'
+    // Partial/range responses cannot verify the whole uploaded document.
+    if (response.status !== 200 || response.headers.has('content-range')) return 'http-error'
+    const bytes = await readLimited(response)
+    return bytes.equals(expected) ? 'matched' : 'different'
+  } catch (error) {
+    return error instanceof WebdavError && error.code === 'payload-too-large' ? 'too-large' : 'unavailable'
+  } finally {
+    if (response) await drain(response)
+  }
+}
+
 /** Create every missing directory level; WebDAV answers 405 for existing ones. */
 async function ensureCollection(endpoint, directory, headers) {
   const segments = directory.split('/')
   for (let index = 1; index <= segments.length; index++) {
-    const response = await fetch(buildTarget(endpoint, segments.slice(0, index - 1).join('/'), `${encodeURIComponent(segments[index - 1])}`), {
+    const response = await davRequest(buildTarget(endpoint, segments.slice(0, index - 1).join('/'), `${encodeURIComponent(segments[index - 1])}`), {
       method: 'MKCOL', headers, redirect: 'follow', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
     await drain(response)
@@ -241,28 +323,50 @@ async function backup(ctx, config, body) {
   const view = await getModelsYaml(ctx, { includeCredentials })
   const document = typeof view?.yaml === 'string' ? view.yaml : ''
   if (document.trim() === '') fail(409, 'empty-document', 'The generated configuration is empty; nothing was uploaded.')
-  if (document.length > BODY_LIMIT) fail(413, 'payload-too-large', 'The generated configuration exceeds the WebDAV transfer limit.')
+  const expected = Buffer.from(document, 'utf8')
+  if (expected.byteLength > BODY_LIMIT) fail(413, 'payload-too-large', 'The generated configuration exceeds the WebDAV transfer limit.')
   const record = await readWebdavRecord(ctx)
   const headers = davHeaders(config, record, { 'content-type': 'application/yaml; charset=utf-8' })
-  let response = await fetch(buildTarget(endpoint, directory, filename), {
-    method: 'PUT', headers, body: document, redirect: 'follow', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  })
-  if (response.status === 409 && directory !== '') {
-    // The collection may not exist yet: create it, then retry the upload once.
+  // Resolve once, including any timestamp placeholder, so verification always
+  // checks the same file as the attempted write (including after MKCOL).
+  const target = buildTarget(endpoint, directory, filename)
+  let verifiedAfterError = false
+  const put = async () => {
+    try {
+      return await davRequest(target, {
+        method: 'PUT', headers, body: document, redirect: 'follow', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      })
+    } catch (error) {
+      const verification = await verifyUpload(target, davHeaders(config, record), expected)
+      if (verification === 'matched') {
+        verifiedAfterError = true
+        return null
+      }
+      // A failure to receive the PUT response does not prove a failed write.
+      // Do not overwrite again or advance the last-success timestamp on a guess.
+      throw new WebdavError(error.status, 'webdav-upload-unconfirmed',
+        `${error.message} The upload result is unconfirmed: the remote file could not be verified as identical. No automatic upload retry was made; the last successful backup time is unchanged.`,
+        { reason: error.code, verification })
+    }
+  }
+  let response = await put()
+  if (response?.status === 409 && directory !== '') {
+    // Only an explicit missing-collection response permits a second PUT.
     await drain(response)
     await ensureCollection(endpoint, directory, davHeaders(config, record))
-    response = await fetch(buildTarget(endpoint, directory, filename), {
-      method: 'PUT', headers, body: document, redirect: 'follow', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    })
+    response = await put()
   }
-  await drain(response)
-  if (response.status === 401) fail(401, 'webdav-authfailed', 'The WebDAV server rejected the account or password.')
-  if (!response.ok) fail(502, 'webdav-error', `The WebDAV server rejected the upload (${response.status}).`)
+  if (response !== null) {
+    await drain(response)
+    if (response.status === 401) fail(401, 'webdav-authfailed', 'The WebDAV server rejected the account or password.')
+    if (!response.ok) fail(502, 'webdav-error', `The WebDAV server rejected the upload (${response.status}).`)
+  }
   const resolved = decodeURIComponent(filename)
   const now = new Date()
   await recordBookkeeping(ctx, { webdavLastBackup: resolved, webdavLastBackupAt: displayTime(now) })
   return {
-    ok: true, filename: resolved, bytes: Buffer.byteLength(document), credentials: includeCredentials,
+    ok: true, filename: resolved, bytes: expected.byteLength, credentials: includeCredentials,
+    verifiedAfterError,
     backedUpAt: displayTime(now),
     path: buildTarget(endpoint, directory, filename).toString(),
   }
@@ -274,16 +378,14 @@ async function restore(ctx, config, overrideFilename) {
   const filename = restoreFilename(config, overrideFilename)
   const record = await readWebdavRecord(ctx)
   const target = buildTarget(endpoint, directory, filename)
-  const response = await fetch(target, {
+  const response = await davRequest(target, {
     method: 'GET', headers: davHeaders(config, record), redirect: 'follow', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   })
   if (response.status === 404) { await drain(response); fail(404, 'webdav-not-found', `The WebDAV server has no file named ${decodeURIComponent(filename)}${directory ? ` in ${directory}` : ''}.`) }
   if (response.status === 401) { await drain(response); fail(401, 'webdav-authfailed', 'The WebDAV server rejected the account or password.') }
   if (!response.ok) { await drain(response); fail(502, 'webdav-error', `The WebDAV server rejected the download (${response.status}).`) }
-  const declared = Number(response.headers.get('content-length'))
-  if (Number.isFinite(declared) && declared > BODY_LIMIT) fail(413, 'payload-too-large', 'The remote file exceeds the transfer limit.')
-  const document = await response.text()
-  if (document.length > BODY_LIMIT) fail(413, 'payload-too-large', 'The remote file exceeds the transfer limit.')
+  const bytes = await readLimited(response)
+  const document = bytes.toString('utf8')
   if (document.trim() === '') fail(409, 'empty-document', 'The remote file is empty.')
   await recordBookkeeping(ctx, { webdavLastRestoreAt: displayTime() })
   return {
@@ -337,7 +439,7 @@ async function jsonBody(req) {
 
 function report(res, error) {
   const safe = error instanceof WebdavError ? error : new WebdavError(500, 'webdav-unavailable', 'WebDAV backup is unavailable.')
-  send(res, safe.status, { code: safe.code, message: safe.message })
+  send(res, safe.status, { code: safe.code, message: safe.message, ...safe.details })
 }
 
 /**
