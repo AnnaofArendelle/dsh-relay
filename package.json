@@ -1,6 +1,6 @@
 {
   "name": "@local/notify-desk",
-  "version": "1.9.1",
+  "version": "1.9.2",
   "license": "AGPL-3.0",
   "private": true,
   "type": "module",
@@ -38,7 +38,9 @@
     "tests/*.test.mjs"
   ],
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,

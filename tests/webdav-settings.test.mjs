@@ -158,6 +158,18 @@ test('settings accept the client short field names (contract regression)', async
   assert.equal(f.state.webdavFilename, 'a.yaml')
 })
 
+// The credentials store rejects unknown record kinds AT STARTUP — a bad
+// kind poisons the whole credentials document for every plugin and service
+// (regression: kind 'webdav' broke the login URL until hand-repaired).
+test('stored WebDAV password records use a store-accepted record kind', async () => {
+  const f = fixture()
+  const stored = await call(credential(f), request({ password: 'dav-secret' }))
+  assert.equal(stored.statusCode, 200)
+  const record = f.records.get(RECORD_KEY)
+  assert.ok(['grant', 'api-key'].includes(record.kind), `unsupported record kind: ${record.kind}`)
+  assert.deepEqual(Object.keys(record).sort(), ['kind', 'payload'])
+})
+
 test('the password is stored as a durable record, cleared empty, and never echoed', async () => {
   const f = fixture()
   const stored = await call(credential(f), request({ password: '  dav-secret  ' }))
@@ -186,7 +198,7 @@ test('backup uploads the masked YAML with basic auth and records the concrete fi
   try {
     f.state.webdavUrl = dav.url
     f.state.webdavUsername = 'user'
-    f.records.set(RECORD_KEY, { kind: 'webdav', payload: { password: 'dav-secret' } })
+    f.records.set(RECORD_KEY, { kind: 'grant', payload: { password: 'dav-secret' } })
     const done = await call(backupRoute(f), request())
     assert.equal(done.statusCode, 200, `server saw: ${JSON.stringify(dav.seen)}`)
     assert.equal(done.body.credentials, false)
@@ -207,7 +219,7 @@ test('backup with plaintext keys uploads the resolved document', async () => {
   const dav = await webdavServer(info => { seen = info; return { status: 201 } })
   try {
     f.state.webdavUrl = dav.url
-    f.records.set(RECORD_KEY, { kind: 'webdav', payload: { password: 'p' } })
+    f.records.set(RECORD_KEY, { kind: 'grant', payload: { password: 'p' } })
     const done = await call(backupRoute(f), request({ includeCredentials: true }))
     assert.equal(done.statusCode, 200)
     assert.equal(done.body.credentials, true)

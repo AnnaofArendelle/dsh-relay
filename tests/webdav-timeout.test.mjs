@@ -23,7 +23,7 @@ function fixture() {
   const routes = {}
   const edits = []
   const warnings = []
-  const records = new Map([[RECORD_KEY, { kind: 'webdav', payload: { password: PRIVATE_PASSWORD } }]])
+  const records = new Map([[RECORD_KEY, { kind: 'grant', payload: { password: PRIVATE_PASSWORD } }]])
   const editor = {
     entries: () => rows,
     configuration: () => rows.map(entry => ({ entry, override: structuredClone(entry.options.config), inherited: {} })),

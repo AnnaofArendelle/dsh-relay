@@ -158,7 +158,11 @@ async function writeWebdavPassword(ctx, password) {
   }
   try {
     if (password === '') await store.deleteRecord(RECORD_KEY)
-    else await store.modifyRecord(RECORD_KEY, async () => ({ kind: 'webdav', payload: { password } }))
+    // `grant` is the only record kind the store accepts for plugin-held
+    // secrets; the payload is opaque JSON only this plugin interprets. An
+    // unknown kind would pass the write path but poison the whole credentials
+    // document at the next DSH start.
+    else await store.modifyRecord(RECORD_KEY, async () => ({ kind: 'grant', payload: { password } }))
   } catch (error) {
     fail(409, 'credential-rejected', `The WebDAV password could not be stored: ${error instanceof Error ? error.message : String(error)}`)
   }
