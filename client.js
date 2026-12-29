@@ -115,8 +115,13 @@ window.__ModuleLoader__.load({
       'webdav.backupVerified': 'The upload response was interrupted, but a download confirmed the remote file is identical. Backup confirmed: {bytes} bytes to {path}.',
       'webdav.restore': 'Pull from WebDAV',
       'webdav.needUrl': 'Fill in the WebDAV server address first.',
-      'webdav.restoreDone': 'Pulled {bytes} bytes ({filename}). Review the text, then click Apply YAML.',
-      'webdav.restoreConfirm': 'The editor holds unsaved changes; pulling replaces them. Continue?',
+      'webdav.restoreDone': 'Pulled {bytes} bytes ({filename}). Review the highlighted changes, then adopt or discard.',
+      'webdav.diffSummary': 'Pulled changes: +{added} / −{removed} lines',
+      'webdav.diffAccept': 'Use pulled content',
+      'webdav.diffDiscard': 'Discard pulled content',
+      'webdav.restoreIdentical': 'The pulled backup is identical to the current editor content; nothing to apply.',
+      'webdav.restoreAccepted': 'Pulled content staged. Click Apply YAML to write it to the profile.',
+      'webdav.restoreDiscarded': 'Pulled content discarded; the editor is unchanged.',
       'webdav.lastBackup': 'Last backup: {filename} · {time}',
       'webdav.lastRestore': 'Last pull: {time}',
       'webdav.failed': 'WebDAV operation failed: {message}',
@@ -240,8 +245,13 @@ window.__ModuleLoader__.load({
       'webdav.backupVerified': '上传响应中断，但已下载核对远端文件，内容完全一致。备份确认成功：{bytes} 字节，{path}。',
       'webdav.restore': '从 WebDAV 拉取',
       'webdav.needUrl': '请先填写 WebDAV 服务器地址。',
-      'webdav.restoreDone': '已拉取 {bytes} 字节（{filename}）。请审阅文本后点“应用 YAML”。',
-      'webdav.restoreConfirm': '编辑框有未保存修改，拉取将覆盖它们。继续？',
+      'webdav.restoreDone': '已拉取 {bytes} 字节（{filename}）。请核对高亮显示的变更，选择采用或放弃。',
+      'webdav.diffSummary': '拉取的变更：新增 {added} 行，删除 {removed} 行',
+      'webdav.diffAccept': '采用拉取的内容',
+      'webdav.diffDiscard': '放弃拉取的内容',
+      'webdav.restoreIdentical': '拉取的备份与当前编辑器内容一致，无需应用。',
+      'webdav.restoreAccepted': '已采用拉取的内容。点击「应用 YAML」写入配置。',
+      'webdav.restoreDiscarded': '已放弃拉取的内容，编辑器保持不变。',
       'webdav.lastBackup': '最近备份：{filename} · {time}',
       'webdav.lastRestore': '最近拉取：{time}',
       'webdav.failed': 'WebDAV 操作失败：{message}',
@@ -447,6 +457,14 @@ window.__ModuleLoader__.load({
 .dsh-nd-webdav label { display: block; }
 .dsh-nd-webdav input { box-sizing: border-box; width: min(100%, 320px); padding: 7px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit; }
 .dsh-nd-webdav input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.dsh-nd-yaml-diff { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.dsh-nd-yaml-diff-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dsh-nd-yaml-diff-summary { color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
+.dsh-nd-yaml-diff-toolbar .dsh-nd-catalog-actions { margin: 0; }
+.dsh-nd-yaml-diff-body { margin: 0; max-height: 420px; overflow: auto; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 18px; }
+.dsh-nd-yaml-diff-line { display: block; padding: 0 10px; white-space: pre; }
+.dsh-nd-yaml-diff-add { background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent); box-shadow: inset 2px 0 0 var(--dsw-alias-state-success-primary); }
+.dsh-nd-yaml-diff-del { background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 14%, transparent); box-shadow: inset 2px 0 0 var(--dsw-alias-state-error-primary); }
 .dsh-nd-stat-root { display: inline-flex; align-items: center; align-self: center; flex: 0 1 auto; min-width: 72px; max-width: 100%; vertical-align: middle; font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px); line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px)); }
 .dsh-nd-stat-pill { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; min-width: 0; max-width: 100%; margin: 0; padding: 1px 8px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-tertiary); font: inherit; font-variant-numeric: tabular-nums; line-height: inherit; text-align: start; white-space: nowrap; cursor: pointer; }
 .dsh-nd-stat-icon { width: 14px; height: 14px; flex: none; }
@@ -1298,6 +1316,63 @@ window.__ModuleLoader__.load({
     }
 
     /** Models page: one YAML block for every configured provider, keys included on request. */
+    /* yaml-diff:start */
+    /** Split into display lines; one trailing newline terminates, not adds a line. */
+    function toDiffLines(text) {
+      const value = String(text ?? '')
+      if (value === '') return []
+      return (value.endsWith('\n') ? value.slice(0, -1) : value).split('\n')
+    }
+
+    /** Line-level LCS diff for reviewing a pulled backup against the editor. */
+    function diffLines(before, after) {
+      const a = toDiffLines(before)
+      const b = toDiffLines(after)
+      const rows = []
+      let start = 0
+      while (start < a.length && start < b.length && a[start] === b[start]) start += 1
+      let endA = a.length
+      let endB = b.length
+      while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA -= 1; endB -= 1 }
+      for (let index = 0; index < start; index += 1) rows.push({ type: 'context', text: a[index] })
+      const midA = a.slice(start, endA)
+      const midB = b.slice(start, endB)
+      if (midA.length * midB.length > 4_000_000) {
+        // Too large for an exact diff: present the middle as one wholesale change.
+        for (const line of midA) rows.push({ type: 'del', text: line })
+        for (const line of midB) rows.push({ type: 'add', text: line })
+      } else {
+        const width = midB.length + 1
+        const table = new Int32Array((midA.length + 1) * width)
+        for (let i = 1; i <= midA.length; i += 1) {
+          for (let j = 1; j <= midB.length; j += 1) {
+            table[i * width + j] = midA[i - 1] === midB[j - 1]
+              ? table[(i - 1) * width + j - 1] + 1
+              : Math.max(table[(i - 1) * width + j], table[i * width + j - 1])
+          }
+        }
+        const back = []
+        let i = midA.length
+        let j = midB.length
+        while (i > 0 && j > 0) {
+          if (midA[i - 1] === midB[j - 1]) { back.push({ type: 'context', text: midA[i - 1] }); i -= 1; j -= 1 }
+          // Prefer walking additions first so the reversed result shows each
+          // hunk's deletions before its additions, matching Git's rendering.
+          else if (table[(i - 1) * width + j] > table[i * width + j - 1]) { back.push({ type: 'del', text: midA[i - 1] }); i -= 1 }
+          else { back.push({ type: 'add', text: midB[j - 1] }); j -= 1 }
+        }
+        while (i > 0) { back.push({ type: 'del', text: midA[i - 1] }); i -= 1 }
+        while (j > 0) { back.push({ type: 'add', text: midB[j - 1] }); j -= 1 }
+        for (let index = back.length - 1; index >= 0; index -= 1) rows.push(back[index])
+      }
+      for (let index = endA; index < a.length; index += 1) rows.push({ type: 'context', text: a[index] })
+      const added = rows.filter(row => row.type === 'add').length
+      const removed = rows.filter(row => row.type === 'del').length
+      if (added === 0 && removed === 0) return { rows: [], added: 0, removed: 0, identical: true }
+      return { rows, added, removed, identical: false }
+    }
+    /* yaml-diff:end */
+
     function ModelsYamlPanel({ t }) {
       const [open, setOpen] = React.useState(false)
       const [showSecrets, setShowSecrets] = React.useState(false)
@@ -1307,6 +1382,7 @@ window.__ModuleLoader__.load({
       const [pending, setPending] = React.useState(false)
       const [status, setStatus] = React.useState(null)
       const [dirty, setDirty] = React.useState(false)
+      const [restoreDiff, setRestoreDiff] = React.useState(null)
       const id = React.useId()
 
       const fail = error => setStatus({ key: 'my.failed', values: { message: messageOf(error) } })
@@ -1389,7 +1465,7 @@ window.__ModuleLoader__.load({
             h(Switch, {
               checked: showSecrets,
               label: t('my.showSecrets'),
-              disabled: loading || pending,
+              disabled: loading || pending || restoreDiff !== null,
               onChange: toggleSecrets,
               autoFocus: false,
             }),
@@ -1399,7 +1475,7 @@ window.__ModuleLoader__.load({
             : meta.ids.length === 0
               ? h('p', { role: 'status' }, t('my.empty'))
               : h(React.Fragment, null,
-                !showSecrets ? h('p', { className: 'dsh-nd-settings-warning' }, t('my.hidden')) : null,
+                !showSecrets && restoreDiff === null ? h('p', { className: 'dsh-nd-settings-warning' }, t('my.hidden')) : null,
                 meta.unresolved.length > 0 && showSecrets
                   ? h('p', { className: 'dsh-nd-settings-warning' }, `${meta.unresolved.length}  unresolved: ${meta.unresolved.join(', ')}`)
                   : null,
@@ -1408,20 +1484,34 @@ window.__ModuleLoader__.load({
                   value: text, readOnly: !showSecrets, disabled: pending, rows: 18,
                   onChange: event => { setText(event.target.value); setDirty(true) },
                 }),
-                h('div', { className: 'dsh-nd-catalog-actions' },
-                  h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending, onClick: apply }, t('my.apply')),
-                  h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending, onClick: () => { void load(showSecrets) } }, t('my.reload')),
-                ),
+                restoreDiff !== null
+                  ? h('div', { className: 'dsh-nd-yaml-diff' },
+                    h('div', { className: 'dsh-nd-yaml-diff-toolbar' },
+                      h('span', { className: 'dsh-nd-yaml-diff-summary' }, t('webdav.diffSummary', { added: restoreDiff.added, removed: restoreDiff.removed })),
+                      h('div', { className: 'dsh-nd-catalog-actions' },
+                        h('button', { type: 'button', className: 'dsh-nd-action', onClick: acceptRestore }, t('webdav.diffAccept')),
+                        h('button', { type: 'button', className: 'dsh-nd-action', onClick: discardRestore }, t('webdav.diffDiscard')),
+                      ),
+                    ),
+                    h('pre', { className: 'dsh-nd-yaml-diff-body' },
+                      restoreDiff.rows.map((row, index) => h('span', {
+                        key: index,
+                        className: `dsh-nd-yaml-diff-line dsh-nd-yaml-diff-${row.type}`,
+                      }, `${row.type === 'add' ? '+' : row.type === 'del' ? '−' : ' '} ${row.text}\n`)),
+                    ),
+                  )
+                  : h(React.Fragment, null,
+                    h('div', { className: 'dsh-nd-catalog-actions' },
+                      h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending, onClick: apply }, t('my.apply')),
+                      h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending, onClick: () => { void load(showSecrets) } }, t('my.reload')),
+                    ),
+                  ),
                 h(WebdavPanel, {
-                  t, showSecrets, dirty, disabled: pending || loading,
-                  // Staging a pulled document that carries plaintext keys
-                  // flips the visibility switch here, where it lives: the
-                  // keys must be shown and applied, never dropped.
-                  onRestore: document => {
-                    setText(document)
-                    setDirty(true)
-                    if (/\bapiKey:\s*\S/.test(document)) setShowSecrets(true)
-                  },
+                  t, dirty, disabled: pending || loading || restoreDiff !== null,
+                  // A pulled document is staged through the diff review above;
+                  // the owning panel flips the plaintext switch when the
+                  // document carries keys, so applying includes them.
+                  onPull: handlePull,
                 }),
               ),
         ),
@@ -1433,7 +1523,7 @@ window.__ModuleLoader__.load({
      * WebDAV backup/restore block inside the YAML panel. Uploads follow the
      * plaintext switch; pulls only stage text for the panel's Apply button.
      */
-    function WebdavPanel({ t, showSecrets, dirty, disabled, onRestore }) {
+    function WebdavPanel({ t, dirty, disabled, onPull }) {
       const [settings, setSettings] = React.useState(null)
       const [draft, setDraft] = React.useState(null)
       const [password, setPassword] = React.useState('')
@@ -1527,16 +1617,14 @@ window.__ModuleLoader__.load({
         if (pending) return
         if (draft === null || draft.url.trim() === '') { setStatus({ key: 'webdav.needUrl' }); return }
         if (!await ensureSaved()) return
-        if (dirty && !window.confirm(t('webdav.restoreConfirm'))) return
         setPending(true); setStatus(null)
         try {
           const response = await fetch(WEBDAV_RESTORE_URL, { credentials: 'same-origin' })
           const data = await response.json().catch(() => null)
           if (!response.ok) throw new Error(data?.message ?? `HTTP ${response.status}`)
-          // onRestore stages the text in the owning panel, which also flips
-          // its plaintext switch when the document carries keys: the switch
-          // is visibility-only, and applying must include those keys.
-          onRestore(typeof data?.yaml === 'string' ? data.yaml : '')
+          // onPull hands the document to the owning panel, which stages it
+          // through the diff review before anything reaches the profile.
+          onPull(typeof data?.yaml === 'string' ? data.yaml : '')
           setStatus({ key: 'webdav.restoreDone', values: { bytes: data?.bytes ?? 0, filename: data?.filename ?? '' } })
         } catch (error) { setStatus({ key: 'webdav.failed', values: { message: messageOf(error) } }) }
         finally { setPending(false) }

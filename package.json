@@ -1,6 +1,6 @@
 {
   "name": "@local/notify-desk",
-  "version": "1.9.2",
+  "version": "1.10.0",
   "license": "AGPL-3.0",
   "private": true,
   "type": "module",
