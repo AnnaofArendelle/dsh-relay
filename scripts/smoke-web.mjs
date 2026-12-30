@@ -134,6 +134,16 @@ try {
   assert.ok(html.includes('@local/notify-desk'), 'Installed Relay must be in the real boot payload')
   result.bootInjected = true
   result.relayInBoot = true
+  // The lazy editor must be reachable at the *entry's* revision, not an
+  // unversioned file or a hash of the editor chunk itself.
+  const revision = html.match(/plugins\/\?\?@local\/notify-desk\/client\.js&rev=([a-f0-9]{12})/)?.[1]
+  assert.ok(revision, 'Relay must have a revisioned boot entry')
+  const chunk = await request('GET', `/plugins/@local/notify-desk/client.yaml.js?rev=${revision}`)
+  assert.equal(chunk.status, 200)
+  assert.match(chunk.headers.get('content-type') || '', /javascript/i)
+  const shipped = await readFile(join(root, 'client.yaml.js'), 'utf8')
+  assert.ok((await chunk.text()).includes(shipped.trim()), 'The real server must deliver the packaged editor')
+  result.yamlEditorServed = true
 
   const sessionId = 'notify-desk-smoke-session'
   const statePath = `/plugin/notify-desk/state?session=${sessionId}`

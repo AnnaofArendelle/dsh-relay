@@ -73,7 +73,7 @@ Full options and configuration live in [Installation](#installation) and [Config
 - A DSH Web GUI whose **server** can reach GitHub. The public repository needs no token.
 - Developed and verified against **DSH `0.2.2-rc.5`**; other versions are unverified. The bundle declares no `engines.dsh` range — **being installable is not a compatibility guarantee**.
 - System notifications need trusted HTTPS (or loopback) plus browser and OS permission.
-- Plain JavaScript ESM: no build step, no npm publishing.
+- No build step or npm publishing for installation. The bundled YAML editor loads on demand from the DSH server, not a CDN.
 
 ### Web GUI
 
@@ -135,7 +135,8 @@ Inside YAML mode, the collapsible **WebDAV backup** section proxies your own Web
 
 - **Backups always include plaintext API keys** (with a confirmation); the plaintext switch only controls whether the editor displays them.
 - File names support `{timestamp}` for dated snapshots; the last concrete file name is remembered as the default pull target.
-- **Pulls are never applied automatically** — since 1.10.0 a pull first shows a Git-style diff of the pulled backup against the current editor content (added lines in green, removed in red, theme-aware), with **Use pulled content** / **Discard** buttons; adopting stages the text for the existing Apply flow, which validates and stores keys properly.
+- **Pull from WebDAV** stages the backup directly in the syntax-highlighted YAML editor. Green `+` lines are additions; red `−` lines are read-only comparisons. Enable **Show keys in plaintext** to edit in place and see the diff update. One click on **Apply YAML** writes the draft and its credentials. **Undo pull** restores your previous draft.
+- The masked view is read-only and omits `apiKey` values. Identical visible content can still hide key changes. Red lines describe text differences, not forced deletions: Apply merges objects, preserves omitted object fields and replaces arrays.
 - **Interrupted upload responses**: since 1.9.1, a PUT timeout/connection error triggers one fresh, read-only GET (15-second deadline, 512 KiB streaming limit). Only a full HTTP 200 response with bytes identical to the uploaded YAML confirms success and updates the last-backup time. A missing/different/unreadable file yields `webdav-upload-unconfirmed`, leaves the last successful time unchanged, and never blindly retries PUT. DNS, TLS, timeout, and network failures have sanitized classifications; no raw credential-bearing diagnostics are returned.
 - Server address must be `https://` (loopback http allowed), inline `user:pass` URLs are refused, and the WebDAV password lives in DSH's credential store — never in configuration, never echoed back.
 
@@ -214,7 +215,7 @@ Bug reports, documentation improvements, and focused pull requests are welcome. 
 
 Tests run with `npm test`; `npm run test:integration` installs this checkout into an isolated temporary profile and exercises the real Web APIs (redacted evidence, no model credentials). The [CI workflow](.github/workflows/ci.yml) runs both on Linux x86-64 against the official npm DSH release.
 
-**Verification status**: 1.10.0 passes its regression suite and real Web API checks on Linux s390x, Linux x86-64 (official npm DSH), and CI. That is not end-to-end verification of real model summarization, OS notifications, or every browser behavior; other DSH versions and devices need separate verification.
+Editor development: after changing the [CodeMirror source](editor/index.js), run `npm --prefix editor ci --ignore-scripts`, `npm --prefix editor run build` and `npm --prefix editor run check`. Commit the generated [editor chunk](client.yaml.js) and [third-party notices](editor/THIRD-PARTY.txt). CI checks client bindings, editor state and bundle reproducibility. API checks do not replace in-browser interaction and theme verification.
 
 ## License
 

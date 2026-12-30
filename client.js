@@ -89,10 +89,12 @@ window.__ModuleLoader__.load({
       'my.mode': 'YAML mode',
       'my.description': 'Show every configured model provider as one YAML block: copy it, paste it, edit it, and apply. Applying writes credentials first, then configuration; the form above refreshes from the saved profile.',
       'my.showSecrets': 'Show keys in plaintext',
-      'my.hidden': 'Keys are not loaded in this view. Turn on “Show keys in plaintext” to fetch, edit or copy them; to paste a document from another device, turn it on first.',
+      'my.hidden': 'Keys are hidden. Turn on “Show keys in plaintext” to edit the YAML or inspect keys. Hiding them does not remove them from your draft.',
       'my.apply': 'Apply YAML',
       'my.reload': 'Reload',
       'my.applied': 'Applied {applied} entries and {credentials} credentials.',
+      'my.refreshFailed': 'YAML was applied, but refreshing failed. Click Reload, not Apply YAML.',
+      'webdav.staged': 'WebDAV draft loaded. Review the changes in the editor, then click Apply YAML.',
       'my.partial': 'Applied {applied} entries, {credentials} credentials; failed: {detail}.',
       'my.loading': 'Reading provider configuration…',
       'my.empty': 'No model provider configuration is addressable in this profile.',
@@ -115,13 +117,21 @@ window.__ModuleLoader__.load({
       'webdav.backupVerified': 'The upload response was interrupted, but a download confirmed the remote file is identical. Backup confirmed: {bytes} bytes to {path}.',
       'webdav.restore': 'Pull from WebDAV',
       'webdav.needUrl': 'Fill in the WebDAV server address first.',
-      'webdav.restoreDone': 'Pulled {bytes} bytes ({filename}). Review the highlighted changes, then adopt or discard.',
-      'webdav.diffSummary': 'Pulled changes: +{added} / −{removed} lines',
-      'webdav.diffAccept': 'Use pulled content',
-      'webdav.diffDiscard': 'Discard pulled content',
-      'webdav.restoreIdentical': 'The pulled backup is identical to the current editor content; nothing to apply.',
-      'webdav.restoreAccepted': 'Pulled content staged. Click Apply YAML to write it to the profile.',
-      'webdav.restoreDiscarded': 'Pulled content discarded; the editor is unchanged.',
+      'my.unmatched': 'no matching provider',
+      'my.editor': 'Model configuration YAML',
+      'my.revealFailed': 'Could not load the original keys for comparison. Your draft is unchanged.',
+      'my.editorError': 'The highlighting editor could not load. Your draft is unchanged. Reload to try again.',
+      'my.invalidPreview': 'Cannot safely preview this YAML with keys hidden. Check the syntax and remove aliases. Your draft was not overwritten.',
+      'my.hiddenDraft': 'Draft hidden. Show keys again to correct the YAML syntax or remove aliases, or reload to discard your edits.',
+      'webdav.pulling': 'Pulling from WebDAV…',
+      'webdav.backingUp': 'Backing up to WebDAV…',
+      'webdav.diffSummary': 'WebDAV draft · +{added} / −{removed} lines',
+      'webdav.diffDiscard': 'Undo pull',
+      'webdav.mergeNote': 'Red lines are absent from the draft. Apply YAML merges it into the profile, keeping omitted object fields.',
+      'webdav.hiddenKeys': 'Keys are hidden. Apply YAML includes the backup’s keys. Turn on plaintext to review or edit them.',
+      'webdav.noVisibleDiff': 'No visible differences. Hidden keys may still differ.',
+      'webdav.restoreIdentical': 'The backup matches the editor. Nothing was changed.',
+      'webdav.restoreDiscarded': 'Pull undone. Your previous draft is back.',
       'webdav.lastBackup': 'Last backup: {filename} · {time}',
       'webdav.lastRestore': 'Last pull: {time}',
       'webdav.failed': 'WebDAV operation failed: {message}',
@@ -219,10 +229,12 @@ window.__ModuleLoader__.load({
       'my.mode': 'YAML 模式',
       'my.description': '把所有已配置的模型提供商显示为一段 YAML：可整段复制、粘贴、编辑并应用。应用时先写凭据再写配置，上方表单随后从已保存的 profile 刷新。',
       'my.showSecrets': '明文显示密钥',
-      'my.hidden': '此视图不会加载密钥。打开“明文显示密钥”后才可取回、编辑或复制；要从另一台设备粘贴，请先打开它。',
+      'my.hidden': '密钥已隐藏。打开「明文显示密钥」即可编辑 YAML 或查看密钥。隐藏不会移除草稿中的密钥。',
       'my.apply': '应用 YAML',
       'my.reload': '重新读取',
       'my.applied': '已应用 {applied} 个条目、{credentials} 项凭据。',
+      'my.refreshFailed': 'YAML 已应用，但刷新失败。请点「重新读取」，无需再次应用。',
+      'webdav.staged': '已拉取 WebDAV 草稿。核对编辑器内的高亮变更后，点击「应用 YAML」。',
       'my.partial': '已应用 {applied} 个条目、{credentials} 项凭据；失败：{detail}。',
       'my.loading': '正在读取提供商配置…',
       'my.empty': '当前 profile 没有可编辑的模型提供商配置。',
@@ -245,13 +257,21 @@ window.__ModuleLoader__.load({
       'webdav.backupVerified': '上传响应中断，但已下载核对远端文件，内容完全一致。备份确认成功：{bytes} 字节，{path}。',
       'webdav.restore': '从 WebDAV 拉取',
       'webdav.needUrl': '请先填写 WebDAV 服务器地址。',
-      'webdav.restoreDone': '已拉取 {bytes} 字节（{filename}）。请核对高亮显示的变更，选择采用或放弃。',
-      'webdav.diffSummary': '拉取的变更：新增 {added} 行，删除 {removed} 行',
-      'webdav.diffAccept': '采用拉取的内容',
-      'webdav.diffDiscard': '放弃拉取的内容',
-      'webdav.restoreIdentical': '拉取的备份与当前编辑器内容一致，无需应用。',
-      'webdav.restoreAccepted': '已采用拉取的内容。点击「应用 YAML」写入配置。',
-      'webdav.restoreDiscarded': '已放弃拉取的内容，编辑器保持不变。',
+      'my.unmatched': '没有匹配的服务商',
+      'my.editor': '模型配置 YAML',
+      'my.revealFailed': '无法读取原配置中的密钥进行对比，草稿未更改。',
+      'my.editorError': '高亮编辑器加载失败，草稿未更改。请重新读取或刷新页面。',
+      'my.invalidPreview': '这份 YAML 无法安全隐藏密钥，请检查语法并移除别名。原草稿未被覆盖。',
+      'my.hiddenDraft': '已隐藏草稿。可重新打开「明文显示密钥」修正语法或移除别名，也可重新读取并放弃修改。',
+      'webdav.pulling': '正在从 WebDAV 拉取…',
+      'webdav.backingUp': '正在备份到 WebDAV…',
+      'webdav.diffSummary': 'WebDAV 草稿 · 新增 {added} 行，删除 {removed} 行',
+      'webdav.diffDiscard': '撤销拉取',
+      'webdav.mergeNote': '红色行表示草稿中没有这些内容。「应用 YAML」按合并方式写入，未列出的对象字段会保留。',
+      'webdav.hiddenKeys': '密钥已隐藏，应用时会一并写入备份中的密钥。打开「明文显示密钥」即可核对或编辑。',
+      'webdav.noVisibleDiff': '可见内容一致，隐藏的密钥仍可能不同。',
+      'webdav.restoreIdentical': '备份与当前编辑器内容一致，未做更改。',
+      'webdav.restoreDiscarded': '已撤销拉取，恢复了原来的草稿。',
       'webdav.lastBackup': '最近备份：{filename} · {time}',
       'webdav.lastRestore': '最近拉取：{time}',
       'webdav.failed': 'WebDAV 操作失败：{message}',
@@ -457,14 +477,23 @@ window.__ModuleLoader__.load({
 .dsh-nd-webdav label { display: block; }
 .dsh-nd-webdav input { box-sizing: border-box; width: min(100%, 320px); padding: 7px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit; }
 .dsh-nd-webdav input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
-.dsh-nd-yaml-diff { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
-.dsh-nd-yaml-diff-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.dsh-nd-yaml-diff-summary { color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
-.dsh-nd-yaml-diff-toolbar .dsh-nd-catalog-actions { margin: 0; }
-.dsh-nd-yaml-diff-body { margin: 0; max-height: 420px; overflow: auto; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 18px; }
-.dsh-nd-yaml-diff-line { display: block; padding: 0 10px; white-space: pre; }
-.dsh-nd-yaml-diff-add { background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent); box-shadow: inset 2px 0 0 var(--dsw-alias-state-success-primary); }
-.dsh-nd-yaml-diff-del { background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 14%, transparent); box-shadow: inset 2px 0 0 var(--dsw-alias-state-error-primary); }
+.dsh-nd-yaml-summary { margin: 8px 0; font-weight: 500; font-variant-numeric: tabular-nums; }
+.dsh-nd-yaml-editor { --nd-add: var(--dsw-alias-state-success-primary); --nd-del: var(--dsw-alias-state-error-primary); box-sizing: border-box; min-width: 0; width: 100%; height: clamp(240px, 46vh, 480px); min-height: 180px; resize: vertical; overflow: hidden; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); }
+.dsh-nd-yaml-editor:focus-within { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.dsh-nd-yaml-editor .cm-editor { height: 100%; color: var(--dsw-alias-label-primary); }
+.dsh-nd-yaml-editor .cm-editor.cm-focused { outline: none; }
+.dsh-nd-yaml-editor .cm-scroller { font: 12px/19px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow: auto; }
+.dsh-nd-yaml-editor .cm-content { caret-color: var(--dsw-alias-label-primary); }
+.dsh-nd-yaml-editor .cm-gutters { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); border-color: var(--dsw-alias-border-l1); }
+.dsh-nd-yaml-editor .cm-editor .cm-line, .dsh-nd-yaml-editor .cm-editor .cm-deletedChunk { padding-left: 20px; }
+.dsh-nd-yaml-editor .cm-editor.cm-merge-b .cm-changedLine { background: color-mix(in srgb, var(--nd-add) 16%, transparent); box-shadow: inset 2px 0 var(--nd-add); }
+.dsh-nd-yaml-editor .cm-editor.cm-merge-b .cm-deletedChunk { background: color-mix(in srgb, var(--nd-del) 14%, transparent); box-shadow: inset 2px 0 var(--nd-del); }
+.dsh-nd-yaml-editor .cm-editor.cm-merge-b .cm-changedText { background: color-mix(in srgb, var(--nd-add) 24%, transparent); }
+.dsh-nd-yaml-editor .cm-editor.cm-merge-b .cm-deletedChunk .cm-deletedText { background: color-mix(in srgb, var(--nd-del) 23%, transparent); }
+.dsh-nd-yaml-editor .cm-changedLine::before, .dsh-nd-yaml-editor .cm-deletedLine::before { position: absolute; margin-left: -15px; font-weight: 700; pointer-events: none; }
+.dsh-nd-yaml-editor .cm-changedLine::before { content: '+'; color: var(--nd-add); }
+.dsh-nd-yaml-editor .cm-deletedLine::before { content: '−'; color: var(--nd-del); }
+.dsh-nd-yaml-editor .cm-editor.cm-merge-b .cm-collapsedLines { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); }
 .dsh-nd-stat-root { display: inline-flex; align-items: center; align-self: center; flex: 0 1 auto; min-width: 72px; max-width: 100%; vertical-align: middle; font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px); line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px)); }
 .dsh-nd-stat-pill { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; min-width: 0; max-width: 100%; margin: 0; padding: 1px 8px; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-tertiary); font: inherit; font-variant-numeric: tabular-nums; line-height: inherit; text-align: start; white-space: nowrap; cursor: pointer; }
 .dsh-nd-stat-icon { width: 14px; height: 14px; flex: none; }
@@ -489,8 +518,6 @@ window.__ModuleLoader__.load({
 @position-try --nd-stat-viewport { position-area: none; inset: max(12px, var(--dsh-frame-overlay-top, 12px)) 12px 12px; margin: 0; align-self: safe start; justify-self: safe end; }
 .dsh-nd-settings-warning { margin: 4px 0; color: var(--dsw-alias-state-warn-primary); }
 .dsh-nd-catalog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.dsh-nd-config-text { box-sizing: border-box; width: 100%; min-height: 220px; padding: 8px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 18px; resize: vertical; }
-.dsh-nd-config-text:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 .dsh-nd-catalog-actions .dsh-nd-action { width: auto; min-width: 96px; margin: 4px 0; }
 .dsh-nd-catalog-check { display: flex; gap: 8px; align-items: flex-start; }
 .dsh-nd-catalog-draft { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; padding: 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; }
@@ -1315,133 +1342,180 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Models page: one YAML block for every configured provider, keys included on request. */
-    /* yaml-diff:start */
-    /** Split into display lines; one trailing newline terminates, not adds a line. */
-    function toDiffLines(text) {
-      const value = String(text ?? '')
-      if (value === '') return []
-      return (value.endsWith('\n') ? value.slice(0, -1) : value).split('\n')
+    // A new editor session owns its initial text, comparison and undo stack.
+    // React only receives draft changes; it never rewrites the document per keystroke.
+    function YamlEditor({ session, label, busy, onChange, onCounts, onError }) {
+      const root = React.useRef(null)
+      const instance = React.useRef(null)
+      React.useLayoutEffect(() => {
+        const parent = root.current
+        try {
+          const view = session.editor.mount(parent, {
+            value: session.value, original: session.original, label,
+            readOnly: busy || !session.revealed, onChange,
+          })
+          instance.current = view
+          onCounts(view.counts)
+          if (session.original !== null) parent.scrollIntoView({ block: 'nearest' })
+        } catch {
+          instance.current?.destroy()
+          instance.current = null
+          parent.replaceChildren()
+          onError()
+        }
+        return () => {
+          instance.current?.destroy()
+          instance.current = null
+        }
+      }, [session])
+      React.useLayoutEffect(() => {
+        instance.current?.setReadOnly(busy || !session.revealed)
+      }, [session, busy])
+      return h('div', { ref: root, className: 'dsh-nd-yaml-editor' })
     }
 
-    /** Line-level LCS diff for reviewing a pulled backup against the editor. */
-    function diffLines(before, after) {
-      const a = toDiffLines(before)
-      const b = toDiffLines(after)
-      const rows = []
-      let start = 0
-      while (start < a.length && start < b.length && a[start] === b[start]) start += 1
-      let endA = a.length
-      let endB = b.length
-      while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA -= 1; endB -= 1 }
-      for (let index = 0; index < start; index += 1) rows.push({ type: 'context', text: a[index] })
-      const midA = a.slice(start, endA)
-      const midB = b.slice(start, endB)
-      if (midA.length * midB.length > 4_000_000) {
-        // Too large for an exact diff: present the middle as one wholesale change.
-        for (const line of midA) rows.push({ type: 'del', text: line })
-        for (const line of midB) rows.push({ type: 'add', text: line })
-      } else {
-        const width = midB.length + 1
-        const table = new Int32Array((midA.length + 1) * width)
-        for (let i = 1; i <= midA.length; i += 1) {
-          for (let j = 1; j <= midB.length; j += 1) {
-            table[i * width + j] = midA[i - 1] === midB[j - 1]
-              ? table[(i - 1) * width + j - 1] + 1
-              : Math.max(table[(i - 1) * width + j], table[i * width + j - 1])
-          }
-        }
-        const back = []
-        let i = midA.length
-        let j = midB.length
-        while (i > 0 && j > 0) {
-          if (midA[i - 1] === midB[j - 1]) { back.push({ type: 'context', text: midA[i - 1] }); i -= 1; j -= 1 }
-          // Prefer walking additions first so the reversed result shows each
-          // hunk's deletions before its additions, matching Git's rendering.
-          else if (table[(i - 1) * width + j] > table[i * width + j - 1]) { back.push({ type: 'del', text: midA[i - 1] }); i -= 1 }
-          else { back.push({ type: 'add', text: midB[j - 1] }); j -= 1 }
-        }
-        while (i > 0) { back.push({ type: 'del', text: midA[i - 1] }); i -= 1 }
-        while (j > 0) { back.push({ type: 'add', text: midB[j - 1] }); j -= 1 }
-        for (let index = back.length - 1; index >= 0; index -= 1) rows.push(back[index])
+    // Keep editor text and the transport document separate. Hidden-mode previews
+    // must never become the document submitted to the credential-aware merger.
+    function editorSession(editor, draft, revealed) {
+      const visible = value => revealed ? value : editor.withoutKeys(value)
+      return {
+        editor, revealed, value: visible(draft.document),
+        original: draft.previous ? visible(draft.previous.document) : null,
       }
-      for (let index = endA; index < a.length; index += 1) rows.push({ type: 'context', text: a[index] })
-      const added = rows.filter(row => row.type === 'add').length
-      const removed = rows.filter(row => row.type === 'del').length
-      if (added === 0 && removed === 0) return { rows: [], added: 0, removed: 0, identical: true }
-      return { rows, added, removed, identical: false }
     }
-    /* yaml-diff:end */
+
+    function yamlPayload(draft) {
+      return { document: draft.document, mode: 'merge', includeCredentials: draft.withKeys }
+    }
+
+    async function readModels(secrets) {
+      const response = await fetch(`${MODELS_YAML_URL}?credentials=${secrets ? '1' : '0'}`, { credentials: 'same-origin' })
+      const data = await response.json().catch(() => null)
+      if (!response.ok || typeof data?.yaml !== 'string') throw new Error(data?.message ?? `HTTP ${response.status}`)
+      return {
+        document: data.yaml, withKeys: secrets, dirty: false,
+        ids: Array.isArray(data.ids) ? data.ids : [],
+        unresolved: Array.isArray(data.unresolved) ? data.unresolved : [],
+      }
+    }
 
     function ModelsYamlPanel({ t }) {
       const [open, setOpen] = React.useState(false)
-      const [showSecrets, setShowSecrets] = React.useState(false)
-      const [text, setText] = React.useState('')
-      const [meta, setMeta] = React.useState({ ids: [], credentials: 0, unresolved: [] })
+      const [session, setSession] = React.useState(null)
+      const [draft, setDraft] = React.useState(null)
+      const [counts, setCounts] = React.useState(null)
       const [loading, setLoading] = React.useState(false)
       const [pending, setPending] = React.useState(false)
+      const [transferring, setTransferring] = React.useState(false)
       const [status, setStatus] = React.useState(null)
-      const [dirty, setDirty] = React.useState(false)
-      const [restoreDiff, setRestoreDiff] = React.useState(null)
+      const [editorFailed, setEditorFailed] = React.useState(false)
       const id = React.useId()
-
+      const busy = loading || pending || transferring
+      const showSecrets = session?.revealed === true
+      const pullingDraft = !!draft?.previous
       const fail = error => setStatus({ key: 'my.failed', values: { message: messageOf(error) } })
-
-      const load = React.useCallback(async (secrets) => {
+      const editorError = () => {
+        setEditorFailed(true)
+        setStatus({ key: 'my.editorError' })
+      }
+      const display = (editor, next, reveal) => {
+        let view
+        try { view = editorSession(editor, next, reveal) }
+        catch { throw new Error(t('my.invalidPreview')) }
+        setEditorFailed(false)
+        setSession(view)
+        setCounts(null)
+        setDraft(next)
+        setStatus(null)
+      }
+      const load = async (secrets) => {
         setLoading(true)
         setStatus(null)
         try {
-          const response = await fetch(`${MODELS_YAML_URL}?credentials=${secrets ? '1' : '0'}`, { credentials: 'same-origin' })
-          const data = await response.json().catch(() => null)
-          if (!response.ok) throw new Error(data?.message ?? `HTTP ${response.status}`)
-          setText(typeof data?.yaml === 'string' ? data.yaml : '')
-          setDirty(false)
-          setMeta({
-            ids: Array.isArray(data?.ids) ? data.ids : [],
-            credentials: data?.credentials ?? 0,
-            unresolved: Array.isArray(data?.unresolved) ? data.unresolved : [],
-          })
-        } catch (error) { fail(error) }
+          let editor
+          try { editor = await require.async('./client.yaml.js') }
+          catch { editorError(); return false }
+          const next = await readModels(secrets)
+          display(editor, next, secrets)
+          return true
+        } catch (error) { fail(error); return false }
         finally { setLoading(false) }
-      }, [])
-
-      const toggleOpen = (next) => {
+      }
+      const toggleOpen = next => {
+        if (busy) return
         setOpen(next)
         setStatus(null)
-        if (next) void load(showSecrets)
+        if (next) void load(false)
+        else { setSession(null); setDraft(null); setCounts(null) }
       }
-
-      const toggleSecrets = (next) => {
-        setShowSecrets(next)
-        if (!open) return
-        // Enabling plaintext on unsaved text must not replace a pasted document
-        // from another device; only a clean buffer is reloaded to show real keys.
-        if (next && dirty) return
-        void load(next)
+      const toggleSecrets = async next => {
+        if (busy || !session) return
+        if (!next) {
+          // Never leave a plaintext editor or undo stack mounted while hiding.
+          // An incomplete edit may not parse; retain it only in the draft.
+          try { display(session.editor, draft, false) }
+          catch {
+            setSession({ editor: session.editor, revealed: false, concealed: true })
+            setCounts(null)
+            setStatus({ key: 'my.hiddenDraft' })
+          }
+          return
+        }
+        if (!draft.dirty && !pullingDraft) { await load(true); return }
+        setPending(true)
+        try {
+          // Only an explicit reveal can fetch the full local comparison side.
+          // Keep the original draft intact when it has unsaved changes.
+          let updated = draft
+          if (draft.previous && !draft.previous.withKeys && !draft.previous.dirty) {
+            const baseline = await readModels(true)
+            // Do not silently change the comparison or the undo target if
+            // another session saved changes after our initial read.
+            if (session.editor.withoutKeys(baseline.document) === session.editor.withoutKeys(draft.previous.document)) {
+              updated = { ...draft, previous: baseline }
+            }
+          }
+          display(session.editor, updated, true)
+        } catch { setStatus({ key: 'my.failed', values: { message: t('my.revealFailed') } }) }
+        finally { setPending(false) }
       }
-
+      const handlePull = document => {
+        if (document === draft.document) { setStatus({ key: 'webdav.restoreIdentical' }); return }
+        display(session.editor, { ...draft, previous: draft, document, withKeys: true, dirty: true }, showSecrets)
+        setStatus({ key: 'webdav.staged' })
+      }
+      const discardPull = () => {
+        try {
+          display(session.editor, draft.previous, showSecrets)
+          setStatus({ key: 'webdav.restoreDiscarded' })
+        } catch (error) { fail(error) }
+      }
       const apply = async () => {
-        if (pending) return
+        if (busy || !draft || editorFailed || session?.concealed) return
         setPending(true)
         setStatus(null)
         try {
           const response = await fetch(MODELS_YAML_URL, {
-            method: 'POST', credentials: 'same-origin',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ document: text, mode: 'merge', includeCredentials: showSecrets }),
+            method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(yamlPayload(draft)),
           })
           const data = await response.json().catch(() => null)
-          if (!response.ok) throw new Error(data?.message ?? `HTTP ${response.status}`)
-          const failed = Array.isArray(data?.failures) ? data.failures : []
+          if (!response.ok || !data) throw new Error(data?.message ?? `HTTP ${response.status}`)
+          const failed = Array.isArray(data.failures) ? data.failures : []
+          const skipped = Array.isArray(data.skipped) ? data.skipped : []
+          const detail = [...failed.map(item => `${item.id} (${item.code})`), ...skipped.map(item => `${item} (${t('my.unmatched')})`)]
+          if (!detail.length && !await load(showSecrets)) {
+            setStatus({ key: 'my.refreshFailed' })
+            return
+          }
           setStatus({
-            key: failed.length > 0 ? 'my.partial' : 'my.applied',
+            key: detail.length ? 'my.partial' : 'my.applied',
             values: {
-              applied: Array.isArray(data?.applied) ? data.applied.length : 0,
-              credentials: Array.isArray(data?.credentials) ? data.credentials.length : 0,
-              detail: failed.map(item => `${item.id} (${item.code})`).join(', '),
+              applied: Array.isArray(data.applied) ? data.applied.length : 0,
+              credentials: Array.isArray(data.credentials) ? data.credentials.length : 0,
+              detail: detail.join(', '),
             },
           })
-          await load(showSecrets)
         } catch (error) { fail(error) }
         finally { setPending(false) }
       }
@@ -1449,81 +1523,45 @@ window.__ModuleLoader__.load({
       return h('section', { className: 'dsh-nd-settings' },
         h('div', { className: 'dsh-nd-switchRow' },
           h('span', { className: 'dsh-nd-switchLabel' }, t('my.mode')),
-          h(Switch, {
-            checked: open,
-            label: t('my.mode'),
-            disabled: false,
-            describedBy: `${id}-desc`,
-            onChange: toggleOpen,
-            autoFocus: false,
-          }),
+          h(Switch, { checked: open, label: t('my.mode'), disabled: busy, describedBy: `${id}-desc`, onChange: toggleOpen, autoFocus: false }),
         ),
         h('p', { id: `${id}-desc`, className: 'dsh-nd-settings-description' }, t('my.description')),
         !open ? null : h(React.Fragment, null,
           h('div', { className: 'dsh-nd-switchRow' },
             h('span', { className: 'dsh-nd-switchLabel' }, t('my.showSecrets')),
-            h(Switch, {
-              checked: showSecrets,
-              label: t('my.showSecrets'),
-              disabled: loading || pending || restoreDiff !== null,
-              onChange: toggleSecrets,
-              autoFocus: false,
-            }),
+            h(Switch, { checked: showSecrets, label: t('my.showSecrets'), disabled: busy || !session, onChange: toggleSecrets, autoFocus: false }),
           ),
-          loading
-            ? h('p', { role: 'status' }, t('my.loading'))
-            : meta.ids.length === 0
-              ? h('p', { role: 'status' }, t('my.empty'))
-              : h(React.Fragment, null,
-                !showSecrets && restoreDiff === null ? h('p', { className: 'dsh-nd-settings-warning' }, t('my.hidden')) : null,
-                meta.unresolved.length > 0 && showSecrets
-                  ? h('p', { className: 'dsh-nd-settings-warning' }, `${meta.unresolved.length}  unresolved: ${meta.unresolved.join(', ')}`)
-                  : null,
-                h('textarea', {
-                  id: `${id}-yaml`, className: 'dsh-nd-config-text', spellCheck: false,
-                  value: text, readOnly: !showSecrets, disabled: pending, rows: 18,
-                  onChange: event => { setText(event.target.value); setDirty(true) },
-                }),
-                restoreDiff !== null
-                  ? h('div', { className: 'dsh-nd-yaml-diff' },
-                    h('div', { className: 'dsh-nd-yaml-diff-toolbar' },
-                      h('span', { className: 'dsh-nd-yaml-diff-summary' }, t('webdav.diffSummary', { added: restoreDiff.added, removed: restoreDiff.removed })),
-                      h('div', { className: 'dsh-nd-catalog-actions' },
-                        h('button', { type: 'button', className: 'dsh-nd-action', onClick: acceptRestore }, t('webdav.diffAccept')),
-                        h('button', { type: 'button', className: 'dsh-nd-action', onClick: discardRestore }, t('webdav.diffDiscard')),
-                      ),
-                    ),
-                    h('pre', { className: 'dsh-nd-yaml-diff-body' },
-                      restoreDiff.rows.map((row, index) => h('span', {
-                        key: index,
-                        className: `dsh-nd-yaml-diff-line dsh-nd-yaml-diff-${row.type}`,
-                      }, `${row.type === 'add' ? '+' : row.type === 'del' ? '−' : ' '} ${row.text}\n`)),
-                    ),
-                  )
-                  : h(React.Fragment, null,
-                    h('div', { className: 'dsh-nd-catalog-actions' },
-                      h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending, onClick: apply }, t('my.apply')),
-                      h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending, onClick: () => { void load(showSecrets) } }, t('my.reload')),
-                    ),
-                  ),
-                h(WebdavPanel, {
-                  t, dirty, disabled: pending || loading || restoreDiff !== null,
-                  // A pulled document is staged through the diff review above;
-                  // the owning panel flips the plaintext switch when the
-                  // document carries keys, so applying includes them.
-                  onPull: handlePull,
-                }),
-              ),
+          loading ? h('p', { role: 'status' }, t('my.loading')) : null,
+          session && draft ? h(React.Fragment, null,
+            !draft.ids.length ? h('p', { role: 'status' }, t('my.empty')) : null,
+            !showSecrets && !session.concealed ? h('p', { className: 'dsh-nd-settings-warning' }, t(pullingDraft ? 'webdav.hiddenKeys' : 'my.hidden')) : null,
+            !pullingDraft && showSecrets && draft.unresolved.length > 0
+              ? h('p', { className: 'dsh-nd-settings-warning' }, `${draft.unresolved.length} unresolved: ${draft.unresolved.join(', ')}`) : null,
+            pullingDraft && counts ? h('p', { className: 'dsh-nd-yaml-summary' },
+              !showSecrets && !counts.added && !counts.removed ? t('webdav.noVisibleDiff') : t('webdav.diffSummary', counts)) : null,
+            !editorFailed && !session.concealed ? h(YamlEditor, {
+              session, label: t('my.editor'), busy, onCounts: setCounts, onError: editorError,
+              onChange: (document, changes) => {
+                setDraft(current => ({ ...current, document, dirty: true, withKeys: true }))
+                setCounts(changes)
+                setStatus(null)
+              },
+            }) : null,
+            pullingDraft ? h('p', { className: 'dsh-nd-settings-description' }, t('webdav.mergeNote')) : null,
+          ) : null,
+          h('div', { className: 'dsh-nd-catalog-actions' },
+            draft ? h('button', { type: 'button', className: 'dsh-nd-action', disabled: busy || editorFailed || session?.concealed || !draft.ids.length, onClick: apply }, t('my.apply')) : null,
+            pullingDraft ? h('button', { type: 'button', className: 'dsh-nd-action', disabled: busy, onClick: discardPull }, t('webdav.diffDiscard')) : null,
+            h('button', { type: 'button', className: 'dsh-nd-action', disabled: busy, onClick: () => { void load(showSecrets) } }, t('my.reload')),
+          ),
+          status !== null ? h('p', { role: 'status', 'aria-live': 'polite' }, t(status.key, status.values ?? {})) : null,
+          session ? h(WebdavPanel, { t, disabled: busy || pullingDraft || editorFailed || session.concealed, onPull: handlePull, onBusy: setTransferring }) : null,
         ),
-        status !== null ? h('p', { role: 'status', 'aria-live': 'polite' }, t(status.key, status.values ?? {})) : null,
       )
     }
 
-    /**
-     * WebDAV backup/restore block inside the YAML panel. Uploads follow the
-     * plaintext switch; pulls only stage text for the panel's Apply button.
-     */
-    function WebdavPanel({ t, dirty, disabled, onPull }) {
+    /** Backups include credentials; pulls only stage a draft for Apply YAML. */
+    function WebdavPanel({ t, disabled, onPull, onBusy }) {
       const [settings, setSettings] = React.useState(null)
       const [draft, setDraft] = React.useState(null)
       const [password, setPassword] = React.useState('')
@@ -1592,12 +1630,14 @@ window.__ModuleLoader__.load({
       }
 
       const backup = async () => {
-        if (pending) return
+        if (pending || disabled) return
         if (draft === null || draft.url.trim() === '') { setStatus({ key: 'webdav.needUrl' }); return }
-        if (!await ensureSaved()) return
         if (!window.confirm(t('webdav.backupConfirm'))) return
-        setPending(true); setStatus(null)
+        onBusy(true)
+        setStatus({ key: 'webdav.backingUp' })
         try {
+          if (!await ensureSaved()) return
+          setPending(true)
           const response = await fetch(WEBDAV_BACKUP_URL, {
             method: 'POST', credentials: 'same-origin',
             headers: { 'content-type': 'application/json' },
@@ -1610,24 +1650,26 @@ window.__ModuleLoader__.load({
           await load()
           setStatus({ key: data?.verifiedAfterError ? 'webdav.backupVerified' : 'webdav.backupDone', values: { bytes: data?.bytes ?? 0, path: data?.path ?? '' } })
         } catch (error) { setStatus({ key: 'webdav.failed', values: { message: messageOf(error) } }) }
-        finally { setPending(false) }
+        finally { setPending(false); onBusy(false) }
       }
 
       const restore = async () => {
-        if (pending) return
+        if (pending || disabled) return
         if (draft === null || draft.url.trim() === '') { setStatus({ key: 'webdav.needUrl' }); return }
-        if (!await ensureSaved()) return
-        setPending(true); setStatus(null)
+        onBusy(true)
+        setStatus({ key: 'webdav.pulling' })
         try {
+          if (!await ensureSaved()) return
+          setPending(true)
           const response = await fetch(WEBDAV_RESTORE_URL, { credentials: 'same-origin' })
           const data = await response.json().catch(() => null)
           if (!response.ok) throw new Error(data?.message ?? `HTTP ${response.status}`)
-          // onPull hands the document to the owning panel, which stages it
-          // through the diff review before anything reaches the profile.
-          onPull(typeof data?.yaml === 'string' ? data.yaml : '')
-          setStatus({ key: 'webdav.restoreDone', values: { bytes: data?.bytes ?? 0, filename: data?.filename ?? '' } })
+          if (typeof data?.yaml !== 'string' || !data.yaml.trim()) throw new Error(t('my.empty'))
+          onPull(data.yaml)
+          setStatus(null)
+          await load()
         } catch (error) { setStatus({ key: 'webdav.failed', values: { message: messageOf(error) } }) }
-        finally { setPending(false) }
+        finally { setPending(false); onBusy(false) }
       }
 
       const field = (key, labelKey, props = {}) => h('label', { htmlFor: `${id}-${key}` }, t(labelKey),
@@ -1658,7 +1700,6 @@ window.__ModuleLoader__.load({
             settings?.lastRestoreAt !== '' && settings?.lastRestoreAt !== undefined
               ? h('p', { className: 'dsh-nd-settings-description' }, t('webdav.lastRestore', { time: settings.lastRestoreAt }))
               : null,
-            showSecrets ? null : h('p', { className: 'dsh-nd-settings-warning' }, t('my.hidden')),
             h('p', { className: 'dsh-nd-settings-warning' }, t('webdav.warning')),
             h('div', { className: 'dsh-nd-catalog-actions' },
               h('button', { type: 'button', className: 'dsh-nd-action', disabled: pending || disabled, onClick: () => { void save() } }, t('webdav.save')),

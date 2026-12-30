@@ -3,110 +3,92 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
 
-// Exercise the real shipped diff algorithm, extracted from the client bundle
-// source between its marker comments (the client bundle has no exports).
+// Materialize the actual package-local chunk and exercise CodeMirror's real
+// document state, not a stand-in renderer or a separate diff implementation.
 const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
-const block = source.slice(source.indexOf('/* yaml-diff:start */'), source.indexOf('/* yaml-diff:end */'))
-if (!block.includes('function diffLines')) throw Error('diffLines block not found in client.js')
-// The vm realm's object prototypes differ from this file's realm, which would
-// fail deepStrictEqual on identical structures: normalize through JSON.
-const rawDiffLines = vm.runInNewContext(`${block}\ndiffLines`, {}, { timeout: 5000 })
-const diffLines = (before, after) => JSON.parse(JSON.stringify(rawDiffLines(before, after)))
+const chunk = readFileSync(new URL('../client.yaml.js', import.meta.url), 'utf8')
+let registration
+vm.runInNewContext(chunk, { window: { __ModuleLoader__: { load(entry) { registration = entry } } } }, { timeout: 5000 })
+const editor = registration.factory()
+const helpers = source.slice(source.indexOf('    function editorSession('), source.indexOf('    async function readModels('))
+const { editorSession, yamlPayload } = vm.runInNewContext(`${helpers}\n({editorSession, yamlPayload})`)
 
-test('identical documents produce no rows', () => {
-  const result = diffLines('a\nb\nc', 'a\nb\nc')
-  assert.equal(result.identical, true)
-  assert.deepEqual(result.rows, [])
-  assert.equal(result.added, 0)
-  assert.equal(result.removed, 0)
+test('client requests its own lazy highlighted editor without adoption handlers', () => {
+  assert.equal(registration.id, '@local/notify-desk')
+  assert.equal(registration.chunk, 'client.yaml.js')
+  assert.ok(source.includes(`require.async('./${registration.chunk}')`))
+  assert.equal(typeof editor.mount, 'function')
+  assert.doesNotMatch(source, /acceptRestore|discardRestore|restoreDiff|diffAccept|restoreAccepted/)
+  assert.match(source, /onPull: handlePull/)
+  assert.match(source, /body: JSON.stringify\(yamlPayload\(draft\)\)/)
 })
 
-test('pure insertion is reported as one added line between context', () => {
-  const result = diffLines('a\nb', 'a\nc\nb')
-  assert.equal(result.identical, false)
-  assert.equal(result.added, 1)
-  assert.equal(result.removed, 0)
-  assert.deepEqual(result.rows, [
-    { type: 'context', text: 'a' },
-    { type: 'add', text: 'c' },
-    { type: 'context', text: 'b' },
-  ])
+for (const [name, original, value, added, removed] of [
+  ['identical', 'a\nb\nc', 'a\nb\nc', 0, 0],
+  ['insertion', 'a\nb', 'a\nc\nb', 1, 0],
+  ['deletion', 'a\nb\nc', 'a\nc', 0, 1],
+  ['edited property', 'a: 1', 'a: 2', 1, 1],
+  ['wholesale replacement', 'old-1\nold-2', 'new-1\nnew-2\nnew-3', 3, 2],
+  ['trailing newline', 'a\n', 'a\nb\n', 1, 0],
+  ['whitespace', 'key: 1', 'key:  1', 1, 1],
+  ['Windows line endings', 'a\r\nb\r\n', 'a\nb\n', 0, 0],
+  ['separate changes', 'provider-a: keep\nprovider-b: remove-me\nshared: 1\nprovider-c: add-after\n',
+    'provider-a: keep\nprovider-b: renamed\nshared: 1\nprovider-c: add-after\nnew: true\n', 2, 1],
+]) {
+  test(`editor diff: ${name}`, () => {
+    const state = editor.editorState({ original, value })
+    assert.deepEqual({ ...editor.summary(state) }, { added, removed })
+    assert.equal(state.doc.toString(), value)
+  })
+}
+
+test('inline edits update the diff without placing old lines or markers in the applied YAML', () => {
+  const original = 'model: old\nlimit: 10\n'
+  const draft = { document: 'model: new\nlimit: 10\n', withKeys: true, previous: { document: original } }
+  const state = editor.editorState(editorSession(editor, draft, true))
+  const edited = state.update({ changes: { from: 7, to: 10, insert: 'custom' } }).state
+  assert.deepEqual({ ...editor.summary(edited) }, { added: 1, removed: 1 })
+  const payload = yamlPayload({ ...draft, document: edited.doc.toString() })
+  assert.deepEqual({ ...payload }, { document: 'model: custom\nlimit: 10\n', mode: 'merge', includeCredentials: true })
+  const restored = edited.update({ changes: { from: 7, to: 13, insert: 'old' } }).state
+  assert.deepEqual({ ...editor.summary(restored) }, { added: 0, removed: 0 })
+  assert.equal(draft.previous.document, original)
 })
 
-test('pure deletion is reported as one removed line', () => {
-  const result = diffLines('a\nb\nc', 'a\nc')
-  assert.equal(result.removed, 1)
-  assert.equal(result.added, 0)
-  assert.deepEqual(result.rows, [
-    { type: 'context', text: 'a' },
-    { type: 'del', text: 'b' },
-    { type: 'context', text: 'c' },
-  ])
+test('masked diff hides keys on both sides but direct Apply sends the exact backup', () => {
+  const draft = {
+    document: 'entries:\n  - config: { "apiKey": "new-test-key", apiKeyEnv: KEY, value: 2 }\n', withKeys: true,
+    previous: { document: 'entries:\n  - config:\n      apiKey: |-\n        old-test-key\n      apiKeyEnv: KEY\n      value: 1\n' },
+  }
+  const preview = editorSession(editor, draft, false)
+  assert.doesNotMatch(preview.value + preview.original, /test-key/)
+  assert.match(preview.value, /apiKeyEnv: KEY/)
+  const state = editor.editorState({ ...preview, readOnly: true })
+  assert.equal(state.readOnly, true)
+  assert.deepEqual({ ...editor.summary(state) }, { added: 1, removed: 1 })
+  assert.equal(yamlPayload(draft).document, draft.document)
+  assert.equal(yamlPayload(draft).includeCredentials, true)
+  assert.equal(editorSession(editor, draft, true).value, draft.document)
 })
 
-test('a modified line is one removal plus one addition', () => {
-  const result = diffLines('a: 1', 'a: 2')
-  assert.equal(result.removed, 1)
-  assert.equal(result.added, 1)
-  assert.deepEqual(result.rows, [
-    { type: 'del', text: 'a: 1' },
-    { type: 'add', text: 'a: 2' },
-  ])
+test('masked key-only change does not turn a restore into a no-op', () => {
+  const draft = { previous: { document: 'apiKeyEnv: KEY\n' }, document: 'apiKeyEnv: KEY\napiKey: changed\n', withKeys: true }
+  const masked = editorSession(editor, draft, false)
+  assert.equal(masked.value, masked.original)
+  assert.equal(yamlPayload(draft).document, draft.document)
+  assert.equal(yamlPayload(draft).includeCredentials, true)
 })
 
-test('a whole-document replacement marks every line and drops nothing', () => {
-  const result = diffLines('old-1\nold-2', 'new-1\nnew-2\nnew-3')
-  assert.equal(result.rows.filter(row => row.type === 'del').length, 2)
-  assert.equal(result.rows.filter(row => row.type === 'add').length, 3)
-  assert.equal(result.rows.every(row => row.type !== 'context'), true)
+test('masked view rejects invalid documents and aliases instead of falling back to plaintext', () => {
+  for (const text of ['apiKey: [invalid', 'apiKey: one\napiKey: two', 'apiKey: &key abc\ncopy: *key']) {
+    assert.throws(() => editor.withoutKeys(text))
+  }
 })
 
-test('empty inputs diff against full content', () => {
-  const added = diffLines('', 'a\nb')
-  assert.equal(added.added, 2)
-  assert.equal(added.removed, 0)
-  const removed = diffLines('a\nb', '')
-  assert.equal(removed.added, 0)
-  assert.equal(removed.removed, 2)
-})
-
-test('trailing newlines are compared as final empty lines', () => {
-  const result = diffLines('a\n', 'a\nb\n')
-  assert.deepEqual(result.rows, [
-    { type: 'context', text: 'a' },
-    { type: 'add', text: 'b' },
-  ])
-})
-
-test('interleaved changes keep context anchors on both sides', () => {
-  const result = diffLines(
-    'provider-a: keep\nprovider-b: remove-me\nshared: 1\nprovider-c: add-after\n',
-    'provider-a: keep\nprovider-b: renamed\nshared: 1\nprovider-c: add-after\nnew: true\n',
-  )
-  assert.deepEqual(result.rows, [
-    { type: 'context', text: 'provider-a: keep' },
-    { type: 'del', text: 'provider-b: remove-me' },
-    { type: 'add', text: 'provider-b: renamed' },
-    { type: 'context', text: 'shared: 1' },
-    { type: 'context', text: 'provider-c: add-after' },
-    { type: 'add', text: 'new: true' },
-  ])
-})
-
-test('documents too large for the exact table fall back to wholesale replacement', () => {
-  const oldLines = Array.from({ length: 2100 }, (_, index) => `old ${index}`)
-  const newLines = Array.from({ length: 2100 }, (_, index) => `new ${index}`)
-  const result = diffLines(oldLines.join('\n'), newLines.join('\n'))
-  assert.equal(result.rows.length, 4200)
-  assert.equal(result.rows.filter(row => row.type === 'del').length, 2100)
-  assert.equal(result.rows.filter(row => row.type === 'add').length, 2100)
-})
-
-test('whitespace-only differences still count as changes', () => {
-  const result = diffLines('key: 1', 'key:  1')
-  assert.equal(result.identical, false)
-  assert.deepEqual(result.rows, [
-    { type: 'del', text: 'key: 1' },
-    { type: 'add', text: 'key:  1' },
-  ])
+test('large changes keep the complete editable document, even with a bounded diff', () => {
+  const lines = prefix => Array.from({ length: 2500 }, (_, i) => `${prefix}: ${i}`).join('\n')
+  const value = lines('new')
+  const state = editor.editorState({ original: lines('old'), value })
+  assert.equal(state.doc.toString(), value)
+  assert.ok(editor.summary(state).added > 0)
 })

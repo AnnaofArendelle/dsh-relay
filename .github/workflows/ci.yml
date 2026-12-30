@@ -33,6 +33,10 @@ jobs:
           node --version
           dsh --version
           pnpm --version
+      - name: Check editor bundle and client bindings
+        run: |
+          npm --prefix editor ci --ignore-scripts --no-fund --no-audit
+          npm --prefix editor run check
       - name: Run unit regression tests
         run: npm test
       - name: Install checkout in an isolated profile and exercise real Web APIs
